@@ -112,6 +112,71 @@ evaluator's 3/10 from rising. The evaluator's weighted judge score on the
 reviewed snapshot was 6.55/10 (Meko 6, Impact 7, Execution 7, Innovation 6,
 Presentation 7).
 
+## EVALUATION LOOP (2026-12-11 ~02:00 KST — independent-evaluation fixes, re-verified)
+
+Evaluator snapshot was 01:45–01:56 KST, parallel to Phase 2, so most finds
+were already fixed in Phase 2. This loop re-ran everything from the
+current code (fresh DBs in /tmp, never the project DB) instead of trusting
+the Phase-2 report.
+
+### Defect-by-defect
+
+| # | Evaluator defect | Status after this loop | Evidence |
+|---|---|---|---|
+| 1a | Token 44.2% is an estimate, not measured LLM tokens | ✅ Confirmed + disclosed harder | Fresh DB demo reproduces **577 → 322 = 44.2%** exactly; benchmark reproduces **Phase A 1771 → 593 = −66.5%**, **total 7131 → 2883 = −59.6%**, word cross-check **−64.0%**, 15/15 resolved, 11 reused (73.3%), 4 shared memories, no duplicates. `docs/benchmark-v0.2.json` matches the re-run exactly. README section is now headed "ESTIMATES, not billed LLM tokens" and states the second-run drop (see 1b). Benchmark docstring/notes already state the estimator; `app/tokens.py` states neither estimator is billed usage. |
+| 1b | Same-DB re-run drops to 31.9%, T-101 self-reuse breaks the story | ✅ Self-reuse fixed in Phase 2; **new residual found + fixed here**: re-running promoted a *second copy* of T-101's fix (2 shared memories, same content) | Phase-2 self-reuse filter verified: 2nd run `reused_memory=None`, dirty-DB warning shown. New fix: `Auditor.audit()` now checks `list_memories(shared_only=True)` for an existing memory with `source_ticket == ticket.id` and returns it instead of re-promoting (guarded try/except; cloud falls back to promoting). New test `test_second_run_does_not_duplicate_shared_memory` (shared count stays 1). After fix, 2nd run on same DB: **670 → 414 = 38.2%**, 1 shared memory (was 33.7% / 2 memories before the fix; evaluator's 31.9% was measured with the duplicate inflating the Meko side). Canonical numbers still require `--fresh` / `/api/reset`. |
+| 1c | Seed duplication | ✅ Fixed in Phase 2, verified | `test_seed_does_not_duplicate_runbook` passes; 2 instances → 4 knowledge rows. |
+| 1d | Metrics volatile on restart | ✅ Fixed in Phase 2, verified | `test_tickets_persist_across_restart` passes (2 tickets restored). |
+| 2 | Phase 2 server test timeout ×2 (`/api/handle-all` ~3.8s vs 5s client timeout) | ✅ Fixed in Phase 2, verified — root cause was SQLite commit contention on a shared DB (WAL + `busy_timeout=30s` + RLock + isolated temp-DB test server) + client timeout 5s → 15s | `test_server_api` passes (part of 18/18). Live timing 2026-12-11 ~02:00 KST: `/api/status` 0.003s, `/api/handle-all` **0.02s**, 5/5 resolved, metrics 1771 → 593 (−66.5%). No timeout observed in 3 runs. |
+| 3 | README v0.2 not reflected | ✅ Fixed in Phase 2, **re-synced here** | README already covered v0.2 (benchmark, `/api/reset`, cloud parity, artifacts). Drift found in this loop: test counts still said 19/19 / 14/14 while the suite is now **23/23 (5 + 18)** — updated in README (×3 places) and `docs/SUBMISSION_GUIDE.md` checklist (18/18). Estimate disclosure strengthened (see 1a). |
+| 4a | Public repo | ✅ Push-ready (see "공개 repo 준비 상태" below) | git init, commit `28a50fb`, remote `origin` set (below). **Not pushed** — no auth yet. |
+| 4b | Demo video script final check | ✅ Verified | `docs/DEMO_VIDEO_SCRIPT.md` 2:45 (< 5:00): all numbers match re-measured values (T-101 244 → 115, 44.2% pair, 66.5% / 59.6% / 64% cross-check), fresh-DB instruction + estimate caveat included. Recording itself is a Park step (no video exists yet). |
+| 4c | HackerEarth submission guide final check | ✅ Verified | `docs/SUBMISSION_GUIDE.md`: deadline 2027-01-18 16:59 KST, HackerEarth (not Devpost), paste-ready text quotes the re-verified numbers with the "local-mode estimates" caveat, cloud re-measure procedure in §3 (verify → benchmark → demo → update docs/benchmark-v0.2.json + README). Checklist counts updated to 18/18. |
+
+### Test results (this loop, 2026-12-11 ~02:00–02:05 KST)
+
+| Suite | Result |
+|---|---|
+| `python3 tests/test_recall.py` | **5/5 PASS** |
+| `python3 tests/test_phase2.py` | **18/18 PASS** (was 17/17 before the duplicate-promotion test added here) |
+| `python3 -m app.demo` (fresh DB `/tmp/loop2-demo.db`) | 577 → 322, **44.2%**, 2/2 resolved, 1 reused |
+| Same DB, 2nd run | 670 → 414, **38.2%**, 1 shared memory (no duplicate) |
+| `python3 -m app.benchmark` (fresh, `/tmp/loop2-bench.db`) | Phase A −66.5%, total −59.6%, word −64.0%, 15/15, 4 shared memories — identical to `docs/benchmark-v0.2.json` |
+| Live server smoke (temp DB, port 18098) | `/api/status` 0.003s, `/api/handle-all` 0.02s, 5/5 resolved |
+
+### 공개 repo 준비 상태 (2026-12-11 ~02:05 KST — 푸시 준비 완료, 푸시 미실행)
+
+- **Repo:** `jisngprk/recalldesk` — https://github.com/jisngprk/recalldesk
+  (kebab-case, 프로젝트명 RecallDesk 그대로. Park 계정명 `jisngprk`는
+  2026-12-11 Park 직접 전달로 확인됨.)
+- **Local git:** `git init -b main`, 커밋 `28a50fb` (21 files, working tree
+  clean), remote `origin` = `https://github.com/jisngprk/recalldesk.git`
+  (`git remote -v` 확인됨, fetch/push 모두 동일 URL).
+- **푸시 전 비밀정보 점검 (통과):** `.env`·`.pem`·`.key`·credentials 파일
+  없음; `data/` 비어 있음; 이메일 주소 없음; 실키 패턴 없음 — 발견된 것은
+  테스트용 `mko_tkn_fake`(`tests/test_phase2.py`, mock fixture)와 문서의
+  플레이스홀더 `mko_tkn_…`(README/SUBMISSION_GUIDE/RESEARCH)뿐.
+  `.gitignore`가 `data/*.db*`, `__pycache__/`, `.env`를 제외함 (추적 파일
+  21개에 위 항목 없음, `git ls-files` 확인).
+- **푸시 안 한 이유 / 남은 Park 단계:** GitHub에 `jisngprk/recalldesk`
+  public repo가 아직 생성되지 않았고, 푸시 인증(PAT 등)도 미제공.
+  푸시 방법 2가지 중 하나 필요: (a) Park이 GitHub에서 빈 public repo를
+  만들고 fine-grained PAT(contents: write, 이 repo만)를 Muse에 전달 →
+  에이전트가 `git push -u origin main` 실행; (b) Park이 본인 PC에서
+  `gh auth login` 후 직접 푸시. **에이전트가 계정 생성·토큰 발급을
+  대신하지 않음.**
+- **다음 검증 (푸시 직후):** GitHub에서 README 렌더링 확인 + clean
+  checkout에서 `python3 -m app.demo` (키 없이 로컬 모드) 동작 확인.
+
+### Cloud re-measurement procedure (key arrives → run immediately)
+
+Already in `docs/SUBMISSION_GUIDE.md` §3, unchanged by this loop
+(verified present and correct): `MekoCloudClient().verify()` first, then
+`MEKO_MODE=cloud MEKO_API_KEY=… MEKO_DATAPACK_ID=recalldesk python3 -m
+app.benchmark` + `python3 -m app.demo`, then update
+`docs/benchmark-v0.2.json` + README figures and note the local estimates
+they replace. Key is passed as env var only, never in chat/files.
+
 ## Park steps (direct actions only — agents must not do these)
 
 | # | Step | Status |
@@ -119,10 +184,21 @@ Presentation 7).
 | 1 | HackerEarth account + ContextCon registration (name, email, company, LinkedIn, GitHub) | ☐ Park 대기 |
 | 2 | Meko Cloud account + datapack (`recalldesk`) creation | ☐ Park 대기 |
 | 3 | Meko API key issuance → pass as `MEKO_API_KEY` env var only (never in chat / never commit) | ☐ Park 대기 |
-| 4 | GitHub public repo creation + push of this folder | ☐ Park 대기 (code ready) |
+| 4 | GitHub public repo creation + push of this folder | ☐ **푸시 준비 완료** (계정 `jisngprk`, repo `recalldesk`, remote 설정됨, 커밋 `28a50fb`) — **repo 생성 + 푸시 인증(PAT 또는 Park 직접 푸시)만 남음** |
 | 5 | Demo video recording + upload (< 5 min; script ready) | ☐ 미착수 |
 | 6 | HackerEarth final submission (video link + repo link + docs) | ☐ 미착수 — 마감 2027-01-18 16:59 KST |
 | 7 | (Optional) Discord join — mekodata.ai/discord | ☐ 선택 |
+
+## Next actions (in order)
+1. **Park:** HackerEarth registration + Meko account/datapack/API key (steps 1–3 above).
+2. **Agent (once key exists):** `MEKO_MODE=cloud` verify → `app.benchmark` cloud
+   re-measurement → update `docs/benchmark-v0.2.json` + README figures.
+3. **Park:** GitHub public repo push.
+4. **Park (+ agent script):** record demo video per `docs/DEMO_VIDEO_SCRIPT.md`.
+5. **Park:** HackerEarth submission — ideally a day early (by 2027-01-17).
+6. Judging 2027-01-18–01-24; Final Demo Day TBD (online, finalists only).
+
+## Open / unconfirmed (unchanged from Phase 1)
 
 ## Next actions (in order)
 1. **Park:** HackerEarth registration + Meko account/datapack/API key (steps 1–3 above).
