@@ -270,6 +270,134 @@ weakest legs, in order:
 4. **Submission readiness (Park):** repo push + demo video remain the
    binding constraint on the evaluator's score — no code loop fixes them.
 
+## LOOP 3 (2026-12-11 ~02:30–03:30 KST — retrieval precision; v0.4)
+
+### Execution note: Codex CLI blocked, work done directly
+Per standing instructions Loop 3 was first delegated to Codex CLI
+(`~/.codex/config.toml` pins `model="gpt-6-astra"`,
+`model_reasoning_effort="xhigh"` — verified, unchanged). Codex
+started (session `01a26103-5b20-7713-b9ee-134bade5a9c5`, model
+gpt-6-astra) but could not read or edit any file: `failed to spawn
+code-mode host /opt/hatch-image/bin/codex-code-mode-host: No such file
+or directory`, and the session reported a read-only filesystem. No
+files were read or changed by Codex. Per the task instructions the
+loop was then carried out directly by Muse and is recorded as such
+here. Separately, `/tmp` (tmpfs 512 MB) was 100% full during this
+loop, so `tempfile` failed for every test run until a workspace
+scratch dir was used (`TMPDIR=$PWD/.scratch`, gitignored); `/tmp`
+contents were not deleted (other agents' files). That is an
+environment issue to flag, not a project defect.
+
+### What Loop 2 left weakest (assessment before starting)
+- Retrieval had **no precision number**: Loop 2 fixed substring
+  matching, but the local stand-in was still keyword overlap with no
+  measurement of whether the *right* memory was returned.
+- Agent thinness (evaluator §1.5/§4): Resolver still rule-based, no
+  LLM — the "agent" looked thin for Innovation/Use-of-Meko.
+- Cloud re-measurement still blocked on Park's key, with no
+  one-command runbook for the moment the key arrives.
+
+### Approach (different angle from Loop 2: measure, then fix what the measurement falsifies)
+Loop 2 changed *how tokens are counted*. Loop 3 built a labelled
+retrieval set first, ran it **before** fixing anything (pre-fix probe:
+4/4 adversarial near-misses false-reused), and let the failures
+dictate the fix — which turned up a real defect Loop 2 had missed
+(T-105's wrong runbook, below).
+
+### What changed
+| Area | Change |
+|---|---|
+| `app/meko_client.py` — retrieval scoring | Set overlap → **TF score** (occurrences of each query content word in the doc). Memory: TF ≥ 4 **and** ≥ 2 words shared with the original ticket subject (the text before `" — Fix:"`, via `_subject_words()`; skipped when the marker is absent, e.g. cloud memories). KB: TF ≥ 2 **and** ≥ 1 title word. Helpers `_content_word_list()` / `_overlap_score()`. |
+| Real defect found by the probe | **T-105's SSO ticket resolved from the 2FA runbook and its wrong fix was promoted as shared memory.** Root cause: set overlap tied 2–2 (generic 'login'/'after' vs distinctive 'sso'/'idp') and insertion order picked the wrong runbook. TF breaks the tie (SSO doc mentions IdP twice). Locked in by `test_t105_promotes_sso_fix_not_2fa` + `test_tf_scoring_breaks_kb_tie_for_t105`. Note: dirty DBs created before v0.4 still carry the wrong T-105 memory — canonical numbers use fresh DBs; `/api/reset` is the remedy. |
+| `app/retrieval_eval.py` (new) | Labelled set of 11 cases on a fresh A+B-seeded datapack: P-102/P-201 repeats, P-301..P-304 paraphrases, P-305 out-of-scope, R-401..R-404 adversarial near-misses (backup-code export, TLS cert warning, finance-approval process, invite-email resend). Probes are retrieval-only (triage, no handle/promote). Reports memory precision@2 (micro), recall@2, false-reuse rate, KB precision@2 (secondary). Writes `docs/retrieval-v0.4.json`. |
+| `app/llm.py` (new) + `app/agents.py` | **Optional LLM reply layer, adopted conditionally, off by default** (`RECALLDESK_LLM=off`). Provider-agnostic (`draft(prompt, slices)`); `StubProvider` (deterministic, for tests) + `OpenAICompatibleProvider` (stdlib urllib, key from `RECALLDESK_LLM_API_KEY` env only, loud error without one; never live-verified — no key exists). Grounding check discards drafts sharing < 3 content words with the retrieved slices (fallback to rule-based). LLM-drafted resolutions promote at confidence 0.7 (vs 0.9) and are marked in the artifact. LLM tokens tracked separately (`metrics()["llm_tokens"]`, `llm_drafted`) and **excluded from the benchmark headline**. Full reasoning in `docs/LLM_DECISION.md`. |
+| Cloud readiness | Mocked end-to-end cloud run (`tests/test_loop3.py` `FakeMCP`: real `MekoCloudClient` + `RecallDesk` + `app.benchmark` over a fake MCP transport — verify() ok, T-101→T-102 reuse, 20-ticket benchmark, 4 shared memories). No-key cloud mode re-verified to fail loudly. One-command runbook `scripts/cloud_remeasure.sh` + `docs/CLOUD_REMEASURE.md`. The only unverified piece left is the real endpoint + a real key. |
+| Docs | README (v0.4 table + retrieval precision + LLM layer), ARCHITECTURE.md (v0.4 changelog + honest limits), SUBMISSION_GUIDE.md (v0.4 numbers, cloud script, checklist), DEMO_VIDEO_SCRIPT.md (75.7% / 71.5% / 67.9–71.5%), RESEARCH.md §5 (v0.4 numbers + new defects 5–6). |
+
+### Measured results (fresh datapack, local mode, system python3 with tiktoken)
+
+Retrieval (`python3 -m app.retrieval_eval`, `docs/retrieval-v0.4.json`):
+
+| Metric | Pre-fix probe | v0.4 |
+|---|---|---|
+| Memory precision@2 | **0.375** (6/16 retrieved; T-105 2nd-slot noise + 4 false reuses) | **0.857** (6/7) |
+| Memory recall@2 | 1.0 | **1.0** |
+| False-reuse rate | **0.8** (4/5 no-relevant cases) | **0.2** (1/5) |
+| KB precision@2 (secondary) | 0.4 | 0.6 |
+
+- The single residual false reuse is **R-404** (invite-email resend):
+  its body says "not a password reset", so the words
+  password/reset/email *are* present and keyword retrieval cannot see
+  the negation. It is a documented known limit of keyword retrieval
+  (locked in by test, not hidden); the reused fix is also partly
+  applicable (resend from the admin panel). Real Meko hybrid search
+  may or may not do better — cloud re-measurement will tell.
+- KB precision@2 improved 0.4 → 0.6 (the title-word guard removed
+  the title-less false hits, e.g. R-401 no longer surfaces a runbook),
+  but R-402/R-403/R-404 still surface a runbook whose title word they
+  share (SSO/invoice/reset). The title-word guard blocks only the
+  title-less false hits. Reported, not hidden — KB is now the weaker
+  retrieval leg (Loop 4).
+
+Tokens (benchmark, `docs/benchmark-v0.4.json` — same baseline, Meko side fell because spurious 2nd slices are no longer sent):
+
+| Run | Char | Word | BPE (cl100k) | Range |
+|---|---|---|---|---|
+| Demo pair T-101+T-102 | 577 → 228, **60.5%** | 56.3% | 55.0% | 55.0–60.5% (unchanged) |
+| Phase A (T-101..T-105) | 1,771 → 431, **75.7%** | 74.2% | 74.3% | 74.2–75.7% (was 69.8–71.8%) |
+| Total A+B (15 tickets) | 7,131 → 2,031, **71.5%** | 68.1% | 67.9% | **67.9–71.5%** (was 54.6–59.0%) |
+| Phase C diversity | 2,725 → 572, **79.0%** | 78.5% | 78.4% | 78.4–79.0% (was 68.6–70.1%) |
+
+- The jump is **not** a counting change: the baseline is identical
+  (7,131) and the estimators still agree within ~4 points. The
+  retrieval fix stopped sending a wrong/irrelevant second slice on
+  T-105, the repeats, and the paraphrases (e.g. T-301 no longer gets
+  the SSO memory as a 2nd hit). Fewer irrelevant slices = fewer
+  tokens sent = a real, if incidental, saving.
+- Demo pair and dirty-DB 2nd run (670 → 320, 52.2%) are unchanged from
+  Loop 2 — the demo story numbers are stable.
+
+LLM layer cost (decision arithmetic, `docs/LLM_DECISION.md`): at a
+realistic 150–300 output tokens per drafted reply, A+B net saving
+would be 8.4–40.0% instead of the 71.5% gross — the main reason the
+layer stays off by default and out of the headline.
+
+### Test results (this loop, TMPDIR workaround — see execution note)
+
+| Suite | Result |
+|---|---|
+| `python3 tests/test_recall.py` | **5/5 PASS** |
+| `python3 tests/test_phase2.py` | **18/18 PASS** |
+| `python3 tests/test_loop2.py` | **8/8 PASS** |
+| `python3 tests/test_loop3.py` (new) | **12/12 PASS** — retrieval numbers locked, adversarial set (R-404 residual asserted), T-105 SSO fix, TF tie-break, mocked cloud e2e (verify + full benchmark), no-key loud failure, LLM off-by-default / stub draft + 0.7 promotion / ungrounded fallback / openai-without-key raises / unknown mode raises / provider vs local stub HTTP server |
+| `python3 -m app.retrieval_eval` | precision@2 0.857, recall@2 1.0, false-reuse 0.2, KB 0.6 |
+| `python3 -m app.benchmark` | Above table; `docs/benchmark-v0.4.json` written |
+| `python3 -m app.demo --fresh` (temp DB) | 577 → 228, 60.5% (BPE 55.0%) |
+| Server smoke | Not re-run this loop (no server/UI change); last verified Loop 2 |
+
+### Park steps (unchanged — still the top lever)
+Same 7 steps as above (HackerEarth registration, Meko account/datapack/key,
+GitHub repo + push, demo video, submission, Final Demo Day if finalist).
+Loop 3 adds: once the key exists, run `bash scripts/cloud_remeasure.sh`
+(one command; see `docs/CLOUD_REMEASURE.md`) instead of the manual
+steps. If Park supplies an LLM provider key, `RECALLDESK_LLM=openai`
+can be tried — but only after the cloud numbers are in, and the
+LLM-on numbers must be reported net of LLM output tokens.
+
+### Loop 4 direction
+1. **If Park's Meko key arrives:** cloud re-measurement first
+   (`scripts/cloud_remeasure.sh`); compare cloud vs local retrieval
+   precision (does hybrid search fix R-404? does it change the token
+   range?) and update the headline.
+2. **KB precision (0.6):** the runbook side is now the weaker
+   retrieval leg — near-misses still surface a title-sharing runbook.
+   Options: title-word weighting in the KB score, or a runbook
+   "intent" line per doc. Measure before/after on the same labelled set.
+3. **Submission readiness (Park):** repo push + demo video remain the
+   binding constraint on the evaluator's score — no code loop fixes them.
+4. **Do not** re-litigate token estimators or memory precision unless
+   the cloud numbers contradict the local ones.
+
 ## Park steps (direct actions only — agents must not do these)
 
 | # | Step | Status |

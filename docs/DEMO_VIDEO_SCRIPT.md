@@ -37,14 +37,14 @@ update live.
 
 ## 1:40–2:20 — Prove it with numbers (UI: metrics + bars)
 > "Measured, not claimed. On a fresh datapack, five seeded tickets:
-> five resolved, tokens 1,771 down to 499 — a 71.8% reduction. Add ten
+> five resolved, tokens 1,771 down to 431 — a 75.7% reduction. Add ten
 > repeat login tickets and eleven of fifteen reuse shared memory, for
-> 59.0% overall. The baseline is honest: it's what a no-memory agent
+> 71.5% overall. The baseline is honest: it's what a no-memory agent
 > pays, stuffing the whole runbook plus every shared memory into the
 > prompt — and it grows as memory grows, while Meko stays flat. Counted
 > three ways — characters, words, and a real BPE tokenizer — the saving
-> lands in a tight 54.6–59.0% range, so it isn't one counting rule's
-> artefact. Full table in docs/benchmark-v0.3.json."
+> lands in a tight 67.9–71.5% range, so it isn't one counting rule's
+> artefact. Full table in docs/benchmark-v0.4.json."
 
 On screen: metrics cards + the baseline-vs-Meko bars. The metrics cards
 now show the saving per estimator (char / word / real BPE), so the range

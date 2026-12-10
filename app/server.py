@@ -1,4 +1,4 @@
-"""Stdlib-only web UI + JSON API (v0.2). No dependencies to install.
+"""Stdlib-only web UI + JSON API (v0.4). No dependencies to install.
 
 GET  /                 -> UI
 GET  /api/status       -> {mode, datapack_id, backend, meko_configured}
@@ -70,7 +70,7 @@ class Handler(BaseHTTPRequestHandler):
                 "backend": type(desk.dp).__name__,
                 "datapack_id": getattr(desk.dp, "datapack_id", "recalldesk"),
                 "meko_configured": bool(os.environ.get("MEKO_API_KEY")),
-                "version": "0.2"}
+                "version": "0.4"}
 
     def do_GET(self):
         # Serialize all DB access: LocalDatapack shares one sqlite3
@@ -167,6 +167,6 @@ class Handler(BaseHTTPRequestHandler):
 
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", "8080"))
-    print(f"RecallDesk v0.2 on http://127.0.0.1:{port}  (MEKO_MODE={os.environ.get('MEKO_MODE','local')})")
+    print(f"RecallDesk v0.4 on http://127.0.0.1:{port}  (MEKO_MODE={os.environ.get('MEKO_MODE','local')})")
     ThreadingHTTPServer.daemon_threads = True
     ThreadingHTTPServer(("127.0.0.1", port), Handler).serve_forever()

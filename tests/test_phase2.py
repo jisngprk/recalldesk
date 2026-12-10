@@ -285,7 +285,7 @@ def test_server_api():
         conn = http.client.HTTPConnection("127.0.0.1", 18099, timeout=15)
         conn.request("GET", "/api/status")
         status = json.loads(conn.getresponse().read())
-        assert status["version"] == "0.2" and status["mode"] == "local"
+        assert status["version"] == "0.4" and status["mode"] == "local"
         conn.request("POST", "/api/handle-all", body="{}", headers={"Content-Type": "application/json"})
         handled = json.loads(conn.getresponse().read())
         assert len(handled) == 5 and all(h["status"] == "resolved" for h in handled)

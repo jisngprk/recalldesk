@@ -80,8 +80,40 @@ what which who whom whose does did done being been
 
 def _content_words(text: str) -> set[str]:
     """Whole content words of a text, stopwords removed."""
-    words = {w.lower().strip(".,!?;:\"'()[]") for w in (text or "").split()}
-    return {w for w in words if w and w not in STOPWORDS and len(w) > 2}
+    return set(_content_word_list(text))
+
+
+def _content_word_list(text: str) -> list[str]:
+    """Content words of a text, in order, duplicates kept (for TF scoring)."""
+    words = [w.lower().strip(".,!?;:\"'()[]") for w in (text or "").split()]
+    return [w for w in words if w and w not in STOPWORDS and len(w) > 2]
+
+
+def _overlap_score(query_words: set[str], text: str) -> int:
+    """Term-frequency score: how many times the query's content words
+    occur in `text`. Set overlap alone ties too often (Loop 3: T-105's
+    SSO ticket tied 2–2 between the 2FA and SSO runbooks on generic
+    words 'login'/'after' vs distinctive 'sso'/'idp', and insertion
+    order picked the WRONG runbook — T-105's promoted memory stored
+    the 2FA fix). Counting occurrences breaks such ties: the SSO doc
+    mentions IdP twice, the 2FA doc mentions the query words once each.
+    """
+    from collections import Counter
+    counts = Counter(_content_word_list(text))
+    return sum(counts[w] for w in query_words)
+
+
+def _subject_words(content: str) -> set[str] | None:
+    """Content words of the original ticket subject inside a promoted
+    memory ("<subject> — Fix: <resolution> (verified on ...)").
+
+    Returns None when the marker is absent (e.g. a cloud memory whose
+    text was not written by our Auditor) — callers then fall back to
+    the total-overlap rule only.
+    """
+    if " — Fix:" not in content:
+        return None
+    return _content_words(content.split(" — Fix:", 1)[0])
 
 
 def _parse_mcp_result(raw: bytes):
@@ -252,12 +284,25 @@ class LocalDatapack:
         for r in rows:
             # Whole-word overlap (Loop 2): substring matching let
             # stopwords ("the"/"and"/"for") score against any memory.
-            score = len(words & _content_words(r["content"]))
-            # Threshold: a single shared word ("one", "month") is not a
-            # match. Real Meko scores relevance; this stand-in needs >=3
-            # overlapping content words to call a memory relevant.
-            if score >= 3:
-                scored.append((score, dict(r)))
+            # Loop 3: TF score (occurrences, not set size) + the
+            # subject guard below. A generic-word tie (e.g. a login-loop
+            # ticket scoring 3 on the SSO memory via 'login/fails/after')
+            # no longer returns the wrong memory in the top 2.
+            score = _overlap_score(words, r["content"])
+            if score < 4:
+                continue
+            # Fix-body words alone are not intent. A promoted memory's
+            # fix body mentions generic words ("backup", "code",
+            # "password", "certificate", "finance approval") that an
+            # unrelated ticket can share while asking something else
+            # (measured pre-fix: 4/4 adversarial near-misses
+            # false-reused). Require >=2 words shared with the original
+            # ticket subject — the intent signal — when the subject is
+            # recoverable from the memory text.
+            subj = _subject_words(r["content"])
+            if subj is not None and len(words & subj) < 2:
+                continue
+            scored.append((score, dict(r)))
         scored.sort(key=lambda x: (-x[0], x[1]["created_at"]))
         return [dict(r) for _, r in scored[:limit]]
 
@@ -291,8 +336,18 @@ class LocalDatapack:
             "SELECT * FROM knowledge WHERE datapack_id=?", (self.datapack_id,)).fetchall()
         scored = []
         for r in rows:
-            score = len(words & _content_words(r["title"] + " " + r["body"]))
-            if score >= 2:
+            # Loop 3: TF score (see _overlap_score) — set overlap tied
+            # 2–2 for T-105 between the 2FA and SSO runbooks and picked
+            # the wrong one by insertion order. TF breaks the tie
+            # (SSO doc mentions IdP twice). Threshold >=2 occurrences.
+            score = _overlap_score(words, r["title"] + " " + r["body"])
+            # A runbook match must touch the doc title, not only the
+            # body. Body words ("admin panel", "link expired") are
+            # generic enough that an invite-email or TLS-warning ticket
+            # can out-score the runbook it actually needs. All seeded
+            # and paraphrase tickets share >=1 title word with their
+            # runbook, so this blocks false KB hits without losing them.
+            if score >= 2 and words & _content_words(r["title"]):
                 scored.append((score, dict(r)))
         scored.sort(key=lambda x: -x[0])
         return [dict(r) for _, r in scored[:limit]]

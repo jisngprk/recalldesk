@@ -8,6 +8,7 @@ from __future__ import annotations
 import re
 
 from .knowledge import RUNBOOK
+from .llm import llm_layer_from_env
 from .meko_client import _content_words, _tokens
 from .tokens import estimate_tokens_bpe, estimate_tokens_words
 
@@ -36,6 +37,12 @@ class Ticket:
         self.tokens_meko_bpe = None
         self.tokens_baseline_words = 0
         self.tokens_meko_words = 0
+        # Loop 3: optional LLM reply layer (off by default). Tokens the
+        # LLM spent are tracked separately and NEVER folded into the
+        # Track 08 headline — a drafted reply costs output tokens.
+        self.llm_used = False
+        self.llm_tokens_in = 0
+        self.llm_tokens_out = 0
 
     def text(self):
         return f"{self.subject} {self.body}"
@@ -44,10 +51,13 @@ class Ticket:
 class RecallDesk:
     """Orchestrates Triage -> Resolver -> Auditor over one datapack."""
 
-    def __init__(self, datapack):
+    def __init__(self, datapack, llm=None):
         self.dp = datapack
         self.tickets: dict[str, Ticket] = {}
         self._seeded = False
+        # Optional LLM reply layer (Loop 3): off by default
+        # (RECALLDESK_LLM unset). Tests inject a stub via `llm=`.
+        self.llm = llm if llm is not None else llm_layer_from_env()
 
     def seed(self):
         if self._seeded:
@@ -89,6 +99,9 @@ class RecallDesk:
                     t.tokens_meko_bpe = d.get("tokens_meko_bpe")
                     t.tokens_baseline_words = d.get("tokens_baseline_words", 0)
                     t.tokens_meko_words = d.get("tokens_meko_words", 0)
+                    t.llm_used = d.get("llm_used", False)
+                    t.llm_tokens_in = d.get("llm_tokens_in", 0)
+                    t.llm_tokens_out = d.get("llm_tokens_out", 0)
                     self.tickets[t.id] = t
             except Exception:
                 pass
@@ -146,9 +159,29 @@ class RecallDesk:
             ticket.resolution = ("No matching memory or runbook entry — escalated to a "
                                  "human with the full ticket text attached.")
         ticket.status = "resolved" if mems or kb else "escalated"
+        # Loop 3: optional LLM draft. Only when something was retrieved
+        # (there is ground to stand on) and the layer is enabled; an
+        # ungrounded draft, a provider error, or ESCALATE falls back to
+        # the rule-based resolution above — the ticket is never left
+        # without an answer, and never answered from thin air.
+        if ticket.status == "resolved" and self.llm.enabled:
+            slices = " ".join(m.get("content", "") for m in mems)
+            slices += " " + " ".join(k.get("body", "") for k in kb)
+            draft = self.llm.draft_reply(ticket.text(), slices)
+            if draft is not None:
+                ticket.resolution = draft["text"]
+                ticket.llm_used = True
+                ticket.llm_tokens_in = draft["tokens_in"]
+                ticket.llm_tokens_out = draft["tokens_out"]
+                if hasattr(self.dp, "trace"):
+                    self.dp.trace(ticket.id, "resolver", "llm-draft",
+                                  f"provider={self.llm.provider_name} "
+                                  f"grounded={draft['grounded_words'][:5]} "
+                                  f"llm_tokens={draft['tokens_in'] + draft['tokens_out']}")
         if hasattr(self.dp, "trace"):
             self.dp.trace(ticket.id, "resolver", "resolve",
-                          f"status={ticket.status} reused={ticket.reused_memory_id}",
+                          f"status={ticket.status} reused={ticket.reused_memory_id} "
+                          f"llm={ticket.llm_used}",
                           tokens_in=ticket.tokens_meko)
         return ticket
 
@@ -158,8 +191,8 @@ class RecallDesk:
 
         Promotion rule (stated in the UI + docs so judges can check it):
         only resolutions grounded in a runbook doc or a reused memory are
-        promoted, with confidence 0.9 and the source ticket attached.
-        Escalations are never promoted.
+        promoted, with confidence 0.9 (0.7 when LLM-drafted, Loop 3) and
+        the source ticket attached. Escalations are never promoted.
         """
         if ticket.status != "resolved" or not ticket.resolution:
             if hasattr(self.dp, "trace"):
@@ -190,13 +223,18 @@ class RecallDesk:
                 pass  # list unavailable (cloud) — fall through and promote
         content = (f"{ticket.subject} — Fix: {ticket.resolution} "
                    f"(verified on {ticket.id})")
+        # Loop 3: an LLM-drafted resolution promotes at lower confidence
+        # (0.7, not 0.9) — the draft was grounding-checked, but its
+        # wording was not written by the verified rule path.
+        confidence = 0.7 if ticket.llm_used else 0.9
         mid = self.dp.memory_add(content, agent="auditor", kind="fix",
-                                 source_ticket=ticket.id, confidence=0.9)
+                                 source_ticket=ticket.id, confidence=confidence)
         if hasattr(self.dp, "memory_promote"):
             self.dp.memory_promote(mid)
         if hasattr(self.dp, "trace"):
             self.dp.trace(ticket.id, "auditor", "promote",
-                          f"memory {mid} shared (confidence 0.9)")
+                          f"memory {mid} shared (confidence {confidence}"
+                          f"{', llm-drafted' if ticket.llm_used else ''})")
         # v0.2: persist a versioned resolution report as a datapack
         # artifact, so a later agent can read the full fix back whole
         # (knowledge search returns slices; artifacts return the file).
@@ -208,7 +246,8 @@ class RecallDesk:
                     f"# Resolution {ticket.id}\n\n- Subject: {ticket.subject}\n"
                     f"- Category: {ticket.category}\n- Status: {ticket.status}\n"
                     f"- Reused memory: {ticket.reused_memory_id or 'none (runbook)'}\n"
-                    f"- Shared memory id: {mid}\n- Confidence: 0.9\n\n"
+                    f"- Shared memory id: {mid}\n- Confidence: {confidence}\n"
+                    f"- LLM-drafted: {'yes' if ticket.llm_used else 'no'}\n\n"
                     f"## Fix\n\n{ticket.resolution}\n")
             except Exception:
                 ticket.artifact_id = None
@@ -246,7 +285,10 @@ class RecallDesk:
                     "tokens_baseline_bpe": ticket.tokens_baseline_bpe,
                     "tokens_meko_bpe": ticket.tokens_meko_bpe,
                     "tokens_baseline_words": ticket.tokens_baseline_words,
-                    "tokens_meko_words": ticket.tokens_meko_words})
+                    "tokens_meko_words": ticket.tokens_meko_words,
+                    "llm_used": ticket.llm_used,
+                    "llm_tokens_in": ticket.llm_tokens_in,
+                    "llm_tokens_out": ticket.llm_tokens_out})
             except Exception:
                 pass
         return ticket
@@ -285,6 +327,11 @@ class RecallDesk:
                 "token_reduction_words_pct": round(
                     100 * sum(max(0, t.tokens_baseline_words - t.tokens_meko_words) for t in done)
                     / sum(t.tokens_baseline_words for t in done), 1)
-                if sum(t.tokens_baseline_words for t in done) else 0.0}
+                if sum(t.tokens_baseline_words for t in done) else 0.0,
+                # Loop 3: LLM spend, kept separate from the Track 08
+                # headline (see app/llm.py). A drafted reply costs
+                # output tokens; folding it in would hide that cost.
+                "llm_drafted": sum(1 for t in done if t.llm_used),
+                "llm_tokens": sum(t.llm_tokens_in + t.llm_tokens_out for t in done)}
         out.update(bpe)
         return out

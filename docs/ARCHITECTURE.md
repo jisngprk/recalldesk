@@ -42,17 +42,23 @@ Customer ticket
   `tiktoken`), with the saving reported as the range across them
   (v0.3, Loop 2); with real Meko the trace's `tokens_in` should be
   replaced by the model's actual usage via `track_token_usage`.
-  Local retrieval is whole-word overlap with a stopword list (v0.3:
-  substring matching let stopwords score against any memory, so an
-  out-of-scope ticket "reused" the invoice fix — fixed and locked in
-  by tests/test_loop2.py).
+  Local retrieval is TF-scored whole-word overlap with a stopword list
+  (v0.4, Loop 3): memory matches need TF score >= 4 plus >= 2 words
+  shared with the original ticket subject; runbook matches need TF
+  score >= 2 plus >= 1 title word. Measured on a labelled set of 11
+  cases (`python3 -m app.retrieval_eval`): memory precision@2 0.857,
+  recall@2 1.0, false-reuse rate 0.2 (one documented negation residual),
+  KB precision@2 0.6 — see `docs/retrieval-v0.4.json`.
 
-## Honest limits (v0.3, documented not hidden)
+## Honest limits (v0.4, documented not hidden)
 
 1. **No real Meko run yet** — blocked on Park's account + API key + datapack.
    Cloud mode refuses to start without them and never silently falls back.
-   The cloud client is verified only against a mocked MCP transport
-   (tests/test_phase2.py) plus the published tool reference.
+   The cloud client is verified against a mocked MCP transport
+   (tests/test_phase2.py) plus a mocked end-to-end cloud benchmark
+   (tests/test_loop3.py `FakeMCP`) and the published tool reference.
+   One-command runbook once the key exists: `docs/CLOUD_REMEASURE.md`
+   / `scripts/cloud_remeasure.sh`.
 2. **No list-traces MCP tool exists.** Cloud `trace()` keeps a local
    in-process mirror so the UI/tests work; the Meko portal is the
    authoritative trace store.
@@ -60,10 +66,15 @@ Customer ticket
    returns 405 (POST-only, as expected); an unauthenticated POST
    `initialize` did not return within 15s — no 401 was observed in that
    window, so auth behaviour is unverified until the real key is tried.
-4. **Local retrieval is whole-word keyword overlap;** real Meko is hybrid
+4. **Local retrieval is TF-scored keyword overlap;** real Meko is hybrid
    semantic/keyword/entity — cloud numbers will differ; re-measure.
-5. **Resolver is rule-based** so tests are deterministic. An LLM can replace
-   `_draft_reply` later without changing the flow; keep the rule path as fallback.
+   Known residual: keyword retrieval cannot see negation (R-404 in
+   `docs/retrieval-v0.4.json`).
+5. **Resolver is rule-based by default** so tests are deterministic.
+   An optional LLM draft layer (`app/llm.py`, `RECALLDESK_LLM=off` by
+   default; decision in `docs/LLM_DECISION.md`) can rephrase a grounded
+   resolution; its tokens are tracked separately and it has never been
+   live-verified (no provider key in this environment).
 
 ## Free-tier quotas (MCP reference, 2026-12-11)
 
@@ -92,6 +103,27 @@ Free. The benchmark uses ~30 context searches. A hit raises
    for submission; code is submission-ready in this folder.
 4. **HackerEarth submission:** guide ready (`docs/SUBMISSION_GUIDE.md`).
    Deadline 2027-01-18 16:59 KST.
+
+## v0.4 changes (2026-12-11, Loop 3)
+
+- Retrieval precision measured on a labelled set (`app/retrieval_eval.py`,
+  `docs/retrieval-v0.4.json`): memory precision@2 0.857, recall@2 1.0,
+  false-reuse rate 0.2 (one documented negation residual), KB
+  precision@2 0.6.
+- Retrieval scoring changed from set overlap to TF (occurrences) +
+  subject-overlap guard (memories) and title-word guard (runbooks).
+  This fixed a real defect: T-105's SSO ticket resolved from the 2FA
+  runbook on a 2–2 tie and its wrong fix was promoted as shared memory.
+  Side effect: spurious second slices are no longer sent, so benchmark
+  savings rose (A+B 54.6–59.0% → 67.9–71.5%) with the baseline unchanged.
+- Optional LLM reply layer (`app/llm.py`, off by default;
+  `docs/LLM_DECISION.md`): stub + OpenAI-compatible providers,
+  grounding check, LLM-drafted promotions at confidence 0.7, LLM tokens
+  tracked separately and excluded from the headline.
+- Cloud readiness without a key: mocked end-to-end cloud benchmark
+  (`tests/test_loop3.py` `FakeMCP`) + one-command runbook
+  (`docs/CLOUD_REMEASURE.md`, `scripts/cloud_remeasure.sh`).
+- Tests: 12 new (Loop 3), 43 total.
 
 ## v0.2 changes (2026-12-11)
 
