@@ -60,11 +60,17 @@ async function refresh(){
   document.getElementById('mode').textContent=s.mode==='cloud'?`Meko Cloud · ${s.datapack_id}`:`Local mode · datapack ${s.datapack_id} (not Meko — set MEKO_MODE=cloud with a key)`;
   document.getElementById('mode').className='badge '+(s.mode==='cloud'?'cloud':'warn');
   const m=await j('/api/metrics');
+  const bpe = m.token_reduction_bpe_pct==null
+    ? `<div class="stat"><b>—</b>BPE tokens (install <code>tiktoken</code> for a real cl100k_base count)</div>`
+    : `<div class="stat"><b>${m.token_reduction_bpe_pct}%</b>BPE tokens saved (cl100k_base, real tokenizer)</div>`;
+  const word = `<div class="stat"><b>${m.token_reduction_words_pct}%</b>word-estimator tokens saved</div>`;
   document.getElementById('metrics').innerHTML=
    `<div class="stat"><b>${m.tickets}</b>tickets handled</div>`+
    `<div class="stat"><b>${m.resolved} (${m.resolved_rate_pct}%)</b>resolved</div>`+
    `<div class="stat"><b>${m.reused_memory} (${m.reuse_rate_pct}%)</b>reused shared memory</div>`+
-   `<div class="stat"><b>${m.token_reduction_pct}%</b>tokens saved (${m.tokens_saved} of ${m.tokens_baseline})</div>`;
+   `<div class="stat"><b>${m.token_reduction_pct}%</b>tokens saved (${m.tokens_saved} of ${m.tokens_baseline})</div>`+
+   bpe+word+
+   `<p class="muted" style="grid-column:1/-1">Estimates, not billed LLM usage — the saving is reported per estimator (char / word / real BPE) so the range, not one counting rule, is the claim. See the benchmark for the full table.</p>`;
   const ts=await j('/api/tickets');
   const max=Math.max(1,...ts.map(t=>t.tokens_baseline));
   document.getElementById('bars').innerHTML=ts.map(t=>

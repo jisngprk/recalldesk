@@ -24,7 +24,7 @@ On screen: click **T-101** ("Can't log in — 2FA code keeps failing").
 
 On screen: trace list shows triage → resolver → auditor/promote;
 Shared memory panel gains one entry, "from T-101". Point at the
-baseline vs Meko bar for T-101 (244 → 115 tokens).
+baseline vs Meko bar for T-101 (244 → 68 tokens).
 
 ## 1:00–1:40 — Second time: reuse (UI: T-102)
 > "Same symptom, different user. This time Triage finds yesterday's
@@ -37,16 +37,19 @@ update live.
 
 ## 1:40–2:20 — Prove it with numbers (UI: metrics + bars)
 > "Measured, not claimed. On a fresh datapack, five seeded tickets:
-> five resolved, tokens 1,771 down to 593 — a 66.5% reduction. Add ten
+> five resolved, tokens 1,771 down to 499 — a 71.8% reduction. Add ten
 > repeat login tickets and eleven of fifteen reuse shared memory, for
-> 59.6% overall. The baseline is honest: it's what a no-memory agent
+> 59.0% overall. The baseline is honest: it's what a no-memory agent
 > pays, stuffing the whole runbook plus every shared memory into the
-> prompt — and it grows as memory grows, while Meko stays flat. A
-> word-based cross-check agrees at 64%. Full table in
-> docs/benchmark-v0.2.json."
+> prompt — and it grows as memory grows, while Meko stays flat. Counted
+> three ways — characters, words, and a real BPE tokenizer — the saving
+> lands in a tight 54.6–59.0% range, so it isn't one counting rule's
+> artefact. Full table in docs/benchmark-v0.3.json."
 
-On screen: metrics cards + the baseline-vs-Meko bars. Mention the
-numbers are local-mode estimates (~4 chars/token); real Meko Cloud
+On screen: metrics cards + the baseline-vs-Meko bars. The metrics cards
+now show the saving per estimator (char / word / real BPE), so the range
+is visible on screen. Mention the
+numbers are local-mode estimates; real Meko Cloud
 numbers replace them once the datapack is live — see README.
 
 ## 2:20–2:45 — Why it maps to Meko (UI: memory + artifacts + traces)
@@ -62,7 +65,7 @@ Track 08 Token Efficiency".
 
 ## Recording checklist
 - [ ] Fresh DB first: `POST /api/reset` (or delete `data/recalldesk.db*`)
-      so the numbers match the script (44.2% for the T-101+T-102 pair).
+      so the numbers match the script (60.5% for the T-101+T-102 pair).
 - [ ] Run `python3 -m app.demo` once off-camera to confirm the flow.
 - [ ] 1080p screen capture, UI font legible; zoom to the metrics cards
       for the 1:40 segment.

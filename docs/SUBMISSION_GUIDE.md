@@ -1,4 +1,4 @@
-# ContextCon — HackerEarth Submission Guide (RecallDesk v0.2)
+# ContextCon — HackerEarth Submission Guide (RecallDesk v0.3)
 
 Official page: https://www.hackerearth.com/lp/challenges/contextcon
 (Platform is **HackerEarth, not Devpost** — see RESEARCH.md §0.)
@@ -6,11 +6,11 @@ Deadline: **2027-01-17 23:59 PT = 2027-01-18 (Mon) 16:59 KST. Strict.**
 
 ## What the judges need (official checklist, verified 2026-12-11)
 
-| # | Item | Status (v0.2) |
+| # | Item | Status (v0.3) |
 |---|---|---|
 | 1 | Recorded demo — video link, **under 5 minutes** | Script ready: `docs/DEMO_VIDEO_SCRIPT.md` (2:45). Recording/upload = Park step |
 | 2 | GitHub repository — public/open-source, with setup instructions | Code ready in `~/workspace/hackathons/contextcon/`; repo creation + push = Park step |
-| 3 | Documentation (optional, recommended) — architecture, Meko usage, measured token/relevance metrics | Ready: `README.md`, `docs/ARCHITECTURE.md`, `docs/benchmark-v0.2.json`, `RESEARCH.md` |
+| 3 | Documentation (optional, recommended) — architecture, Meko usage, measured token/relevance metrics | Ready: `README.md`, `docs/ARCHITECTURE.md`, `docs/benchmark-v0.3.json`, `RESEARCH.md` |
 
 ## Park steps, in order (agents must NOT do these)
 
@@ -39,7 +39,7 @@ python3 -m app.demo
 ```
 - First verify connectivity: `python3 -c "from app.meko_client import MekoCloudClient; print(MekoCloudClient().verify())"`.
 - If the datapack id is unknown, `datapack_search("recalldesk")` finds it.
-- Then update `docs/benchmark-v0.2.json` + README with the real numbers and
+- Then update `docs/benchmark-v0.3.json` + README with the real numbers and
   note the local estimates they replace. Expect different (likely better)
   retrieval: Meko does hybrid semantic/keyword/entity search, the local
   stand-in does keyword overlap only.
@@ -71,9 +71,10 @@ python3 -m app.demo
   > Efficiency. A verified fix is promoted to collective memory once,
   > then reused with its source ticket cited; decision traces show why
   > each answer was given. Measured on a fresh datapack: 5/5 tickets
-  > resolved, tokens 1,771 → 593 (-66.5%); 15 tickets incl. 10 repeats:
-  > 11 reused, -59.6%. Local-mode estimates (~4 chars/token); cloud
-  > re-measurement in docs/benchmark-v0.2.json.
+  > resolved, tokens 1,771 → 499 (-71.8%); 15 tickets incl. 10 repeats:
+  > 11 reused, -59.0% (range 54.6–59.0% across char/word/real-BPE
+  > estimators). Local-mode estimates; cloud
+  > re-measurement in docs/benchmark-v0.3.json.
 - Submit at least a day early if possible — HackerEarth + video upload
   are the two things that can still go wrong late.
 
@@ -94,8 +95,9 @@ python3 -m app.demo
 ## Pre-submission checklist (run the day before)
 - [ ] `python3 tests/test_recall.py` — 5/5
 - [ ] `python3 tests/test_phase2.py` — 18/18
+- [ ] `python3 tests/test_loop2.py` — 8/8 (with tiktoken installed for the BPE checks; without it the BPE test skips and the rest still pass)
 - [ ] `python3 -m app.benchmark` — fresh numbers recorded
 - [ ] `python3 -m app.server` — UI loads, handle-all + custom ticket + reset work
 - [ ] No API key, no `.db` file, no personal data in the repo (`git status` clean of secrets)
-- [ ] README token figures match `docs/benchmark-v0.2.json`
+- [ ] README token figures match `docs/benchmark-v0.3.json`
 - [ ] Video < 5:00, link opens without login

@@ -52,7 +52,7 @@ import urllib.error
 import urllib.request
 import uuid
 
-from .tokens import _tokens
+from .tokens import _tokens, estimate_tokens_bpe
 
 MCP_URL = "https://mcp.mekodata.ai/mcp"
 AGENT_NAMESPACE = "recalldesk"
@@ -64,6 +64,24 @@ def _now() -> float:
 
 def _slug(text: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")[:40] or "doc"
+
+
+# Loop 2: local retrieval used substring matching, so stopwords ("the",
+# "and", "for") matched almost any text and an out-of-scope ticket
+# (dark-mode feature request) "reused" the invoice memory. Whole-word
+# matching + a stopword list fixes it: a match now needs real shared
+# content words. Cloud mode is unaffected (Meko scores server-side).
+STOPWORDS = frozenset("""
+the and for with from are was were has have had this that than then into
+your you our its not but all any can will just per via there here when
+what which who whom whose does did done being been
+""".split())
+
+
+def _content_words(text: str) -> set[str]:
+    """Whole content words of a text, stopwords removed."""
+    words = {w.lower().strip(".,!?;:\"'()[]") for w in (text or "").split()}
+    return {w for w in words if w and w not in STOPWORDS and len(w) > 2}
 
 
 def _parse_mcp_result(raw: bytes):
@@ -226,17 +244,18 @@ class LocalDatapack:
         self.db.commit()
 
     def memory_search(self, query: str, shared_only: bool = False, limit: int = 5):
-        words = {w.lower().strip(".,!?") for w in query.split() if len(w) > 2}
+        words = _content_words(query)
         rows = self.db.execute(
             "SELECT * FROM memories WHERE datapack_id=? "
             + ("AND shared=1 " if shared_only else ""), (self.datapack_id,)).fetchall()
         scored = []
         for r in rows:
-            hay = r["content"].lower()
-            score = sum(1 for w in words if w in hay)
+            # Whole-word overlap (Loop 2): substring matching let
+            # stopwords ("the"/"and"/"for") score against any memory.
+            score = len(words & _content_words(r["content"]))
             # Threshold: a single shared word ("one", "month") is not a
             # match. Real Meko scores relevance; this stand-in needs >=3
-            # overlapping words to call a memory relevant.
+            # overlapping content words to call a memory relevant.
             if score >= 3:
                 scored.append((score, dict(r)))
         scored.sort(key=lambda x: (-x[0], x[1]["created_at"]))
@@ -248,10 +267,15 @@ class LocalDatapack:
         # point of engineered context vs stuffing. Cap at 2 + 2.
         mems = self.memory_search(query, limit=2)
         kb = self.knowledgebase_search(query, limit=2)
+        bpe = [estimate_tokens_bpe(m["content"]) for m in mems]
+        bpe += [estimate_tokens_bpe(k["body"]) for k in kb]
         return {"memories": mems,
                 "knowledge": kb,
                 "tokens_sent_estimate": sum(_tokens(m["content"]) for m in mems)
-                + sum(_tokens(k["body"]) for k in kb)}
+                + sum(_tokens(k["body"]) for k in kb),
+                # Real BPE count of the same slices (None when tiktoken
+                # is not installed — Loop 2). Never silently char-based.
+                "tokens_sent_bpe": sum(bpe) if all(v is not None for v in bpe) else None}
 
     # -- knowledge / artifacts ------------------------------------------
     def knowledge_add(self, title: str, body: str) -> str:
@@ -262,13 +286,12 @@ class LocalDatapack:
         return kid
 
     def knowledgebase_search(self, query: str, limit: int = 5):
-        words = {w.lower().strip(".,!?") for w in query.split() if len(w) > 2}
+        words = _content_words(query)
         rows = self.db.execute(
             "SELECT * FROM knowledge WHERE datapack_id=?", (self.datapack_id,)).fetchall()
         scored = []
         for r in rows:
-            hay = (r["title"] + " " + r["body"]).lower()
-            score = sum(1 for w in words if w in hay)
+            score = len(words & _content_words(r["title"] + " " + r["body"]))
             if score >= 2:
                 scored.append((score, dict(r)))
         scored.sort(key=lambda x: -x[0])
@@ -480,11 +503,14 @@ class MekoCloudClient:
         kb_items = payload.get("knowledge_base") or payload.get("knowledge") or []
         mems = [_norm_memory(m, self.agent_id) for m in mem_items[:2] if isinstance(m, dict)]
         kb = [_norm_kb(k) for k in kb_items[:2] if isinstance(k, dict)]
+        bpe = [estimate_tokens_bpe(m["content"]) for m in mems]
+        bpe += [estimate_tokens_bpe(k["body"]) for k in kb]
         return {"memories": mems, "knowledge": kb,
                 "match_quality": payload.get("match_quality"),
                 "agent_hint": payload.get("agent_hint"),
                 "tokens_sent_estimate": sum(_tokens(m["content"]) for m in mems)
-                + sum(_tokens(k["body"]) for k in kb)}
+                + sum(_tokens(k["body"]) for k in kb),
+                "tokens_sent_bpe": sum(bpe) if all(v is not None for v in bpe) else None}
 
     # -- knowledge ------------------------------------------------------
     def knowledge_add(self, title: str, body: str) -> str:

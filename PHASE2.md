@@ -177,6 +177,99 @@ app.benchmark` + `python3 -m app.demo`, then update
 `docs/benchmark-v0.2.json` + README figures and note the local estimates
 they replace. Key is passed as env var only, never in chat/files.
 
+## LOOP 2 (2026-12-11 ~02:15–02:45 KST — measurement rigor; v0.3)
+
+Standing instructions applied in this loop (carry to Loop 3+):
+- All dev/planning/docs/competition work is Astra (GPT-6-Astra) xhigh;
+  `~/.codex/config.toml` already pins `model="gpt-6-astra"`,
+  `model_reasoning_effort="xhigh"` — verified, not changed.
+- Reports to Park stay short: summary + file links only, detail lives in files.
+
+### What Loop 1 left weakest (assessment before starting)
+- Token rigor was the weakest measurement leg: the headline was a single
+  char-based estimate (~4 chars/token), the word cross-check was computed
+  on the final datapack state only (not per ticket), and the evaluator's
+  1a finding ("44.2% is an estimate, not measured LLM tokens") was only
+  disclosed harder, not strengthened.
+- Seeded data was thin (5 tickets + 10 identical repeats) — no evidence
+  reuse survives rewording, and no negative case in the benchmark.
+- Still blocked on Park (unchanged): real Meko Cloud run, public repo
+  push, demo video, HackerEarth registration. Nothing in Loop 2 changes
+  those; they remain the top lever for the evaluator's 3/10.
+
+### Approach (different angle from Loop 1: rigor, not re-measurement)
+Loop 1 re-ran the benchmark and fixed bugs. Loop 2 changed *how the
+numbers are produced*: a real tokenizer instead of a length rule, the
+saving as a range across three estimators, and a diversity phase that
+can falsify the reuse claim.
+
+### What changed
+| Area | Change |
+|---|---|
+| `app/tokens.py` (rewritten) | `estimate_tokens_bpe()` — real cl100k_base BPE via optional `tiktoken` (lazy import, cached miss); `estimate_tokens_range()` per text with min/max/spread; `reduction_range()` across estimators. No tiktoken → BPE is `None` everywhere, never silently char-based. Project stays stdlib-only at runtime. |
+| `app/agents.py` / `app/meko_client.py` | Every ticket now carries char + word + BPE counts on both sides (baseline + Meko slices, identical slices for all three). `metrics()` reports `token_reduction_bpe_pct` / `token_reduction_words_pct`. Word counts are per ticket now (replaces the old final-state proxy). |
+| `app/benchmark.py` → v0.3 | Phase C diversity (T-301..T-305): 4 paraphrases of seeded stories + 1 out-of-scope request (dark-mode feature ask) that must escalate with no reuse. Reports per-phase reduction per estimator + min–max range. Writes `docs/benchmark-v0.3.json`. |
+| Retrieval fix (found by Phase C) | **Real defect:** T-305 "reused" the T-104 invoice memory — local retrieval used substring matching, so stopwords ("the"/"and"/"for") scored against any memory. Fixed to whole-word overlap + stopword list (`STOPWORDS`, `_content_words()` in `meko_client.py`; `_keywords()` in `agents.py` delegates to it). Cloud mode unaffected (Meko scores server-side). Side effect: T-101 now retrieves only the one relevant runbook slice (was 2, one spurious), so demo/benchmark numbers moved up — see below. |
+| `app/server.py` / UI | `/api/tickets` + `/api/metrics` expose BPE/word fields; metrics cards show BPE + word savings and an "estimates, not billed usage" note. |
+| Env | `tiktoken` 0.14.0 installed into system Python (`pip install --break-system-packages`; `--user` does not work here — `ENABLE_USER_SITE` is False). `/tmp/tokvenv` was only a probe. BPE vocab downloads once and caches; works offline after. |
+| Docs | README (v0.3 table + range + retrieval fix), DEMO_VIDEO_SCRIPT.md, SUBMISSION_GUIDE.md, ARCHITECTURE.md, RESEARCH.md §5 — all re-synced to v0.3 numbers. |
+
+### Measured results (fresh datapack, local mode, system python3 with tiktoken)
+
+| Run | Char | Word | BPE (cl100k) | Range |
+|---|---|---|---|---|
+| Demo pair T-101+T-102 | 577 → 228, **60.5%** | 563 → 246, 56.3% | 553 → 249, 55.0% | 55.0–60.5% |
+| Phase A (T-101..T-105) | 1,771 → 499, **71.8%** | −69.8% | 1,714 → 513, 70.1% | 69.8–71.8% |
+| Total A+B (15 tickets) | 7,341 → 3,009, **59.0%** | −55.1% | −54.6% | **54.6–59.0%** |
+| Phase C diversity | 2,830 → 845, **70.1%** | −68.9% | −68.6% | 68.6–70.1% |
+
+- Phase C: paraphrases T-301..T-304 all resolved by reuse (4/4);
+  T-305 escalated, no reuse, no new shared memory (stays 4, no duplicates).
+- Estimator spread is ≤ 5.1 points on every run — the saving is not one
+  counting rule's artefact. (Old v0.2 figures 44.2% / 66.5% / 59.6% /
+  −64.0% word-final-state are superseded; `docs/benchmark-v0.2.json` kept.)
+- Dirty-DB 2nd demo run: 670 → 320, **52.2%** (was 38.2%), T-101 no
+  self-reuse, 1 shared memory — story holds.
+- **Idea unchanged:** RecallDesk, Track 02 + 08. No idea change was
+  needed; the rigor angle strengthened the same idea.
+
+### Test results (this loop)
+
+| Suite | Result |
+|---|---|
+| `python3 tests/test_recall.py` | **5/5 PASS** |
+| `python3 tests/test_phase2.py` | **18/18 PASS** |
+| `python3 tests/test_loop2.py` (new) | **8/8 PASS** — BPE count sanity, BPE-missing fallback, range bounds, reduction range, metrics carry BPE/word, stopwords don't match, whole-word no-substring, Phase C reuse + escalation |
+| `python3 -m app.benchmark` | Above table; `docs/benchmark-v0.3.json` written |
+| `python3 -m app.demo` (fresh + 2nd run, /tmp DBs) | 577 → 228, 60.5% (BPE 55.0%); 2nd run 670 → 320, 52.2% |
+| Server smoke (temp DB, port 18099) | `/api/status` ok, `/api/handle-all` 5/5 resolved, `/api/metrics` BPE 70.1% / word 69.8% |
+| No-tiktoken path | Same suites pass with BPE tests skipping/fallback (`/tmp/tokvenv` probe + simulated-missing test); char/word numbers identical with and without tiktoken |
+
+### Park steps (unchanged — still the top lever)
+Same 7 steps as above (HackerEarth registration, Meko account/datapack/key,
+GitHub repo + push, demo video, submission, Final Demo Day if finalist).
+Loop 2 adds one note: once the key exists, the cloud re-measure should now
+also record the BPE range (`python3 -m app.benchmark` already does it).
+
+### Loop 3 direction
+Token rigor is done — do not re-litigate estimators in Loop 3. Next
+weakest legs, in order:
+1. **If Park's Meko key arrives:** cloud re-measurement first (same
+   benchmark + demo; update `docs/benchmark-v0.3.json` + README; the
+   BPE range makes the cloud-vs-local comparison meaningful).
+2. **Retrieval relevance (no key needed):** the local stand-in is still
+   keyword overlap with no precision/recall number. Build a small
+   labelled set (each Phase C ticket + a few adversarial near-misses)
+   and report precision@2 / false-reuse rate — the natural sequel to
+   the Loop 2 retrieval fix.
+3. **Agent thinness (evaluator §1.5/§4):** Resolver is still rule-based
+   with no LLM. Optional LLM reply layer behind a flag
+   (`RECALLDESK_LLM=off` default, deterministic tests untouched) would
+   lift Innovation/Use-of-Meko; keep it out of the benchmark headline
+   until measured.
+4. **Submission readiness (Park):** repo push + demo video remain the
+   binding constraint on the evaluator's score — no code loop fixes them.
+
 ## Park steps (direct actions only — agents must not do these)
 
 | # | Step | Status |

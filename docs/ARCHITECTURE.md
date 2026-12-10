@@ -37,11 +37,17 @@ Customer ticket
   to be that — it only mirrors the tool-level flow for offline work.
 - Token-efficiency measurement: baseline = whole runbook stuffed into the
   prompt (what a no-memory agent pays); Meko = only retrieved slices.
-  Reported as an estimate (~4 chars/token, cross-checked word-based) in
-  local mode; with real Meko the trace's `tokens_in` should be replaced by
-  the model's actual usage via `track_token_usage`.
+  Reported as estimates in local mode — three estimators per ticket
+  (char ~4/token, word ~1.33/word, real cl100k_base BPE via optional
+  `tiktoken`), with the saving reported as the range across them
+  (v0.3, Loop 2); with real Meko the trace's `tokens_in` should be
+  replaced by the model's actual usage via `track_token_usage`.
+  Local retrieval is whole-word overlap with a stopword list (v0.3:
+  substring matching let stopwords score against any memory, so an
+  out-of-scope ticket "reused" the invoice fix — fixed and locked in
+  by tests/test_loop2.py).
 
-## Honest limits (v0.2, documented not hidden)
+## Honest limits (v0.3, documented not hidden)
 
 1. **No real Meko run yet** — blocked on Park's account + API key + datapack.
    Cloud mode refuses to start without them and never silently falls back.
@@ -54,7 +60,7 @@ Customer ticket
    returns 405 (POST-only, as expected); an unauthenticated POST
    `initialize` did not return within 15s — no 401 was observed in that
    window, so auth behaviour is unverified until the real key is tried.
-4. **Local retrieval is keyword overlap;** real Meko is hybrid
+4. **Local retrieval is whole-word keyword overlap;** real Meko is hybrid
    semantic/keyword/entity — cloud numbers will differ; re-measure.
 5. **Resolver is rule-based** so tests are deterministic. An LLM can replace
    `_draft_reply` later without changing the flow; keep the rule path as fallback.
@@ -72,7 +78,7 @@ Free. The benchmark uses ~30 context searches. A hit raises
 |---|---|
 | Use of Meko 30% | All 5 context layers used; promotion = learnings flow; sharing is the product, not a feature |
 | Impact 25% | Support re-solves: measurable repeat-ticket saving, synthetic but realistic tickets |
-| Technical execution 20% | Working CLI + benchmark + web UI + 19 tests, stdlib-only, no keys to run |
+| Technical execution 20% | Working CLI + benchmark + web UI + 31 tests, stdlib-only (+optional tiktoken for BPE), no keys to run |
 | Innovation 15% | Auditor gate (verified-only promotion + confidence) prevents memory rot — most memory demos skip this |
 | Presentation 10% | UI shows the exact memory + trace behind each answer; <5 min demo script + submission guide |
 
@@ -94,8 +100,9 @@ Free. The benchmark uses ~30 context searches. A hit raises
   `knowledgebase_upload_document`, `artifact_*`, `datapack_*`,
   `track_token_usage` were missing). Full backend parity incl. SSE
   response unwrapping and free-tier error surfacing.
-- `app/benchmark.py`: fresh-datapack measurement (5 seeded + 10 repeats),
-  two token estimators, JSON output.
+- `app/benchmark.py`: fresh-datapack measurement (A: 5 seeded, B: 10 repeats,
+  C: 5 diversity incl. one out-of-scope escalation), three token estimators
+  + per-estimator range, JSON output.
 - Auditor writes a resolution artifact per promoted fix; conversations
   save the assistant reply as well as the user turn.
 - Server/UI v0.2: `/api/status`, `/api/handle-all`, `/api/reset`,

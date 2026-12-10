@@ -8,11 +8,13 @@ from __future__ import annotations
 import re
 
 from .knowledge import RUNBOOK
-from .meko_client import _tokens
+from .meko_client import _content_words, _tokens
+from .tokens import estimate_tokens_bpe, estimate_tokens_words
 
 
 def _keywords(text: str) -> set[str]:
-    return {w.lower().strip(".,!?") for w in text.split() if len(w) > 2}
+    # Same whole-word + stopword rule as LocalDatapack retrieval (Loop 2).
+    return _content_words(text)
 
 
 class Ticket:
@@ -26,6 +28,14 @@ class Ticket:
         self.conversation_id = None
         self.tokens_baseline = 0
         self.tokens_meko = 0
+        # Loop 2: same sides counted with real BPE (cl100k_base) when
+        # tiktoken is installed; None when it is not (never silently
+        # char-based). Word counts are always available. metrics()
+        # turns these into per-estimator reduction %s + a range.
+        self.tokens_baseline_bpe = None
+        self.tokens_meko_bpe = None
+        self.tokens_baseline_words = 0
+        self.tokens_meko_words = 0
 
     def text(self):
         return f"{self.subject} {self.body}"
@@ -75,6 +85,10 @@ class RecallDesk:
                     t.artifact_id = d.get("artifact_id")
                     t.tokens_baseline = d.get("tokens_baseline", 0)
                     t.tokens_meko = d.get("tokens_meko", 0)
+                    t.tokens_baseline_bpe = d.get("tokens_baseline_bpe")
+                    t.tokens_meko_bpe = d.get("tokens_meko_bpe")
+                    t.tokens_baseline_words = d.get("tokens_baseline_words", 0)
+                    t.tokens_meko_words = d.get("tokens_meko_words", 0)
                     self.tickets[t.id] = t
             except Exception:
                 pass
@@ -85,17 +99,30 @@ class RecallDesk:
         ctx = self.dp.context_search(ticket.text())
         mems = ctx["memories"] if isinstance(ctx, dict) else []
         kb = ctx["knowledge"] if isinstance(ctx, dict) else []
+        # Word count of exactly the slices context_search returned (same
+        # slices as the char/BPE counts — computed before the self-filter
+        # below, so all three estimators stay on identical inputs).
+        raw_mems = list(mems)
+        ticket.tokens_meko_words = (
+            sum(estimate_tokens_words(m.get("content", "")) for m in raw_mems)
+            + sum(estimate_tokens_words(k.get("body", "")) for k in kb))
         # Never "reuse" a memory this ticket itself created: on a second
         # demo run T-101 would otherwise cite its own fix as prior art and
         # the learn-then-reuse story breaks (v0.2 evaluator find).
         mems = [m for m in mems if m.get("source_ticket") != ticket.id]
         ticket.tokens_meko = ctx.get("tokens_sent_estimate", 0) if isinstance(ctx, dict) else 0
+        ticket.tokens_meko_bpe = ctx.get("tokens_sent_bpe") if isinstance(ctx, dict) else None
         # Baseline: stuffing the whole runbook + ALL shared memories into
         # the prompt (what a no-memory agent pays; it grows over time).
         all_text = " ".join(b for _, b in RUNBOOK)
         if hasattr(self.dp, "list_memories"):
             all_text += " " + " ".join(m["content"] for m in self.dp.list_memories(shared_only=True))
         ticket.tokens_baseline = _tokens(all_text) + _tokens(ticket.text())
+        ticket.tokens_baseline_bpe = estimate_tokens_bpe(all_text)
+        if ticket.tokens_baseline_bpe is not None:
+            ticket.tokens_baseline_bpe += estimate_tokens_bpe(ticket.text()) or 0
+        ticket.tokens_baseline_words = (estimate_tokens_words(all_text)
+                                        + estimate_tokens_words(ticket.text()))
         if hasattr(self.dp, "trace"):
             self.dp.trace(ticket.id, "triage", "context_search",
                           f"found {len(mems)} memories, {len(kb)} KB docs",
@@ -215,7 +242,11 @@ class RecallDesk:
                     "reused_memory_id": ticket.reused_memory_id,
                     "artifact_id": ticket.artifact_id,
                     "tokens_baseline": ticket.tokens_baseline,
-                    "tokens_meko": ticket.tokens_meko})
+                    "tokens_meko": ticket.tokens_meko,
+                    "tokens_baseline_bpe": ticket.tokens_baseline_bpe,
+                    "tokens_meko_bpe": ticket.tokens_meko_bpe,
+                    "tokens_baseline_words": ticket.tokens_baseline_words,
+                    "tokens_meko_words": ticket.tokens_meko_words})
             except Exception:
                 pass
         return ticket
@@ -225,7 +256,20 @@ class RecallDesk:
         reused = sum(1 for t in done if t.reused_memory_id)
         saved = sum(max(0, t.tokens_baseline - t.tokens_meko) for t in done)
         base = sum(t.tokens_baseline for t in done)
-        return {"tickets": len(done),
+        # Loop 2: BPE totals over the same tickets (None when tiktoken
+        # is not installed, or when any ticket predates BPE tracking).
+        bpe_base = [t.tokens_baseline_bpe for t in done]
+        bpe_meko = [t.tokens_meko_bpe for t in done]
+        if bpe_base and all(v is not None for v in bpe_base + bpe_meko):
+            bb, bm = sum(bpe_base), sum(bpe_meko)
+            bpe_saved = sum(max(0, a - b) for a, b in zip(bpe_base, bpe_meko))
+            bpe = {"tokens_baseline_bpe": bb, "tokens_meko_bpe": bm,
+                   "tokens_saved_bpe": bpe_saved,
+                   "token_reduction_bpe_pct": round(100 * bpe_saved / bb, 1) if bb else 0.0}
+        else:
+            bpe = {"tokens_baseline_bpe": None, "tokens_meko_bpe": None,
+                   "tokens_saved_bpe": None, "token_reduction_bpe_pct": None}
+        out = {"tickets": len(done),
                 "resolved": sum(1 for t in done if t.status == "resolved"),
                 "resolved_rate_pct": round(100 * sum(1 for t in done if t.status == "resolved") / len(done), 1) if done else 0.0,
                 "reused_memory": reused,
@@ -233,4 +277,14 @@ class RecallDesk:
                 "tokens_baseline": base,
                 "tokens_meko": sum(t.tokens_meko for t in done),
                 "tokens_saved": saved,
-                "token_reduction_pct": round(100 * saved / base, 1) if base else 0.0}
+                "token_reduction_pct": round(100 * saved / base, 1) if base else 0.0,
+                # Word estimator, per ticket (replaces the old final-state
+                # proxy in the benchmark — same slices, same tickets).
+                "tokens_baseline_words": sum(t.tokens_baseline_words for t in done),
+                "tokens_meko_words": sum(t.tokens_meko_words for t in done),
+                "token_reduction_words_pct": round(
+                    100 * sum(max(0, t.tokens_baseline_words - t.tokens_meko_words) for t in done)
+                    / sum(t.tokens_baseline_words for t in done), 1)
+                if sum(t.tokens_baseline_words for t in done) else 0.0}
+        out.update(bpe)
+        return out

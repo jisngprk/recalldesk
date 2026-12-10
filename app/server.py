@@ -58,7 +58,11 @@ class Handler(BaseHTTPRequestHandler):
                 "category": t.category, "status": t.status,
                 "resolution": t.resolution, "reused_memory_id": t.reused_memory_id,
                 "artifact_id": t.artifact_id,
-                "tokens_baseline": t.tokens_baseline, "tokens_meko": t.tokens_meko}
+                "tokens_baseline": t.tokens_baseline, "tokens_meko": t.tokens_meko,
+                "tokens_baseline_bpe": t.tokens_baseline_bpe,
+                "tokens_meko_bpe": t.tokens_meko_bpe,
+                "tokens_baseline_words": t.tokens_baseline_words,
+                "tokens_meko_words": t.tokens_meko_words}
 
     def _status(self):
         mode = os.environ.get("MEKO_MODE", "local")
