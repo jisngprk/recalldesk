@@ -1,0 +1,95 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RecallDesk — ContextCon</title>
+<style>
+body{font-family:system-ui,-apple-system,sans-serif;max-width:960px;margin:24px auto;padding:0 16px;color:#1c2733;background:#fff}
+h1{font-size:24px;margin:0}h2{font-size:16px;margin-top:28px}
+.muted{color:#667085;font-size:13px}.card{border:1px solid #dfe3e8;border-radius:10px;padding:12px;margin:8px 0}
+button{padding:7px 13px;margin:2px;border:1px solid #ccc;border-radius:8px;background:#fff;cursor:pointer;font-size:14px}
+button.primary{background:#0b5fff;color:#fff;border-color:#0b5fff}
+button:disabled{opacity:.5;cursor:wait}
+input,textarea,select{width:100%;padding:8px;border:1px solid #ccc;border-radius:8px;font:inherit;margin:4px 0;box-sizing:border-box}
+pre{white-space:pre-wrap;background:#f6f8fa;padding:8px;border-radius:6px;font-size:13px;margin:6px 0}
+.badge{background:#e8f5e9;padding:2px 8px;border-radius:12px;font-size:12px}
+.badge.warn{background:#fff3cd}.badge.cloud{background:#e3f2fd}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
+.stat{border:1px solid #dfe3e8;border-radius:10px;padding:10px}
+.stat b{font-size:22px;display:block}
+.bar{height:12px;border-radius:6px;background:#e8f5e9;margin:4px 0}
+.bar i{display:block;height:12px;border-radius:6px;background:#0b5fff}
+.bar.base i{background:#f0a35e}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+#err{color:#b00020}
+</style></head>
+<body>
+<h1>RecallDesk — agents that remember</h1>
+<p class="muted">Track 02 Agentic Support + Track 08 Token Efficiency · Meko / YugabyteDB ·
+One shared datapack: Triage → Resolver → Auditor. <span id="mode" class="badge">…</span></p>
+<p id="err"></p>
+
+<h2>1 · Run the story</h2>
+<div class="row">
+<button class="primary" onclick="handle('T-101')">T-101 · first 2FA loop — learn</button>
+<button class="primary" onclick="handle('T-102')">T-102 · same symptom — reuse</button>
+<button onclick="handleAll()">Run all 5 seeded tickets</button>
+<button onclick="resetAll()">Reset demo</button>
+</div>
+<p class="muted">Or try your own ticket — the agents search shared memory first, exactly like a seeded one.</p>
+<input id="subj" placeholder="Subject — e.g. 2FA code loops after login">
+<textarea id="body" rows="2" placeholder="Body — describe the symptom in your own words"></textarea>
+<div class="row"><select id="cat" style="width:160px"><option>login</option><option>billing</option><option>general</option></select>
+<button onclick="handleCustom()">Handle custom ticket</button></div>
+
+<h2>2 · Metrics</h2>
+<div class="grid" id="metrics"></div>
+<div class="card"><div class="muted">Tokens per ticket — baseline (stuff everything) vs Meko (top slices only)</div>
+<div id="bars"></div></div>
+
+<h2>3 · Tickets</h2><div id="tickets"></div>
+<h2>4 · Shared memory (promoted by Auditor — confidence 0.9, source ticket attached)</h2><div id="memory"></div>
+<h2>5 · Decision traces — why did the agent do that?</h2><div id="traces"></div>
+<h2>6 · Resolution artifacts</h2><div id="artifacts"></div>
+
+<script>
+async function j(u,o){const r=await fetch(u,o);if(!r.ok){const e=await r.json().catch(()=>({}));throw new Error(e.error||r.status)}return r.json()}
+let busy=false;
+function setErr(m){document.getElementById('err').textContent=m||''}
+async function refresh(){
+ try{
+  const s=await j('/api/status');
+  document.getElementById('mode').textContent=s.mode==='cloud'?`Meko Cloud · ${s.datapack_id}`:`Local mode · datapack ${s.datapack_id} (not Meko — set MEKO_MODE=cloud with a key)`;
+  document.getElementById('mode').className='badge '+(s.mode==='cloud'?'cloud':'warn');
+  const m=await j('/api/metrics');
+  document.getElementById('metrics').innerHTML=
+   `<div class="stat"><b>${m.tickets}</b>tickets handled</div>`+
+   `<div class="stat"><b>${m.resolved} (${m.resolved_rate_pct}%)</b>resolved</div>`+
+   `<div class="stat"><b>${m.reused_memory} (${m.reuse_rate_pct}%)</b>reused shared memory</div>`+
+   `<div class="stat"><b>${m.token_reduction_pct}%</b>tokens saved (${m.tokens_saved} of ${m.tokens_baseline})</div>`;
+  const ts=await j('/api/tickets');
+  const max=Math.max(1,...ts.map(t=>t.tokens_baseline));
+  document.getElementById('bars').innerHTML=ts.map(t=>
+   `<div><b>${t.id}</b> <span class="muted">baseline ${t.tokens_baseline} → Meko ${t.tokens_meko}</span>`+
+   `<div class="bar base"><i style="width:${100*t.tokens_baseline/max}%"></i></div>`+
+   `<div class="bar"><i style="width:${100*t.tokens_meko/max}%"></i></div></div>`).join('')||'<p class="muted">No tickets yet.</p>';
+  document.getElementById('tickets').innerHTML=ts.map(t=>
+   `<div class="card"><b>${t.id}</b> — ${t.subject} <span class="badge">${t.status}</span>`+
+   (t.reused_memory_id?` <span class="badge">reused ${t.reused_memory_id}</span>`:'')+
+   (t.artifact_id?` <span class="badge">artifact ${t.artifact_id}</span>`:'')+
+   `<pre>${t.resolution||''}</pre><span class="muted">tokens ${t.tokens_baseline} → ${t.tokens_meko}</span></div>`).join('')||'<p class="muted">None yet — run T-101 first.</p>';
+  const mem=await j('/api/memory');
+  document.getElementById('memory').innerHTML=mem.map(x=>
+   `<div class="card"><b>[${x.id}]</b> ${x.content}<br><span class="muted">from ${x.source_ticket} · confidence ${x.confidence} · shared</span></div>`).join('')||'<p class="muted">No shared memory yet — handle T-101 first.</p>';
+  const tr=await j('/api/traces');
+  document.getElementById('traces').innerHTML=tr.slice(-30).map(x=>
+   `<div class="card"><b>${x.ticket_id}</b> ${x.agent}: <b>${x.action}</b> — ${x.detail}</div>`).join('')||'<p class="muted">No traces yet.</p>';
+  const arts=await j('/api/artifacts');
+  document.getElementById('artifacts').innerHTML=arts.map(a=>
+   `<div class="card"><b>${a.name}</b><pre>${(a.body||'').slice(0,400)}</pre></div>`).join('')||'<p class="muted">No artifacts yet — they are written when the Auditor promotes a fix.</p>';
+ }catch(e){setErr('Failed to load: '+e.message)}
+}
+async function handle(id){if(busy)return;busy=true;setErr('');try{await j('/api/handle',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ticket_id:id})})}catch(e){setErr(e.message)}busy=false;refresh()}
+async function handleAll(){if(busy)return;busy=true;setErr('');try{await j('/api/handle-all',{method:'POST'})}catch(e){setErr(e.message)}busy=false;refresh()}
+async function handleCustom(){const s=document.getElementById('subj').value.trim(),b=document.getElementById('body').value.trim();if(!s||!b){setErr('Subject and body are both needed.');return}if(busy)return;busy=true;setErr('');try{await j('/api/handle',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({subject:s,body:b,category:document.getElementById('cat').value})});document.getElementById('subj').value='';document.getElementById('body').value=''}catch(e){setErr(e.message)}busy=false;refresh()}
+async function resetAll(){if(busy)return;busy=true;setErr('');try{await j('/api/reset',{method:'POST'})}catch(e){setErr(e.message)}busy=false;refresh()}
+refresh();
+</script></body></html>

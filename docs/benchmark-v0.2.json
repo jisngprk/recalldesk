@@ -1,0 +1,151 @@
+{
+  "mode": "local",
+  "datapack_id": "recalldesk",
+  "rows": [
+    {
+      "id": "T-101",
+      "status": "resolved",
+      "reused": null,
+      "baseline": 244,
+      "meko": 115,
+      "phase": "A seeded"
+    },
+    {
+      "id": "T-102",
+      "status": "resolved",
+      "reused": "e606613e",
+      "baseline": 333,
+      "meko": 207,
+      "phase": "A seeded"
+    },
+    {
+      "id": "T-103",
+      "status": "resolved",
+      "reused": null,
+      "baseline": 323,
+      "meko": 115,
+      "phase": "A seeded"
+    },
+    {
+      "id": "T-104",
+      "status": "resolved",
+      "reused": null,
+      "baseline": 400,
+      "meko": 43,
+      "phase": "A seeded"
+    },
+    {
+      "id": "T-105",
+      "status": "resolved",
+      "reused": null,
+      "baseline": 471,
+      "meko": 113,
+      "phase": "A seeded"
+    },
+    {
+      "id": "T-201",
+      "status": "resolved",
+      "reused": "e606613e",
+      "baseline": 536,
+      "meko": 229,
+      "phase": "B repeat"
+    },
+    {
+      "id": "T-202",
+      "status": "resolved",
+      "reused": "e606613e",
+      "baseline": 536,
+      "meko": 229,
+      "phase": "B repeat"
+    },
+    {
+      "id": "T-203",
+      "status": "resolved",
+      "reused": "e606613e",
+      "baseline": 536,
+      "meko": 229,
+      "phase": "B repeat"
+    },
+    {
+      "id": "T-204",
+      "status": "resolved",
+      "reused": "e606613e",
+      "baseline": 536,
+      "meko": 229,
+      "phase": "B repeat"
+    },
+    {
+      "id": "T-205",
+      "status": "resolved",
+      "reused": "e606613e",
+      "baseline": 536,
+      "meko": 229,
+      "phase": "B repeat"
+    },
+    {
+      "id": "T-206",
+      "status": "resolved",
+      "reused": "e606613e",
+      "baseline": 536,
+      "meko": 229,
+      "phase": "B repeat"
+    },
+    {
+      "id": "T-207",
+      "status": "resolved",
+      "reused": "e606613e",
+      "baseline": 536,
+      "meko": 229,
+      "phase": "B repeat"
+    },
+    {
+      "id": "T-208",
+      "status": "resolved",
+      "reused": "e606613e",
+      "baseline": 536,
+      "meko": 229,
+      "phase": "B repeat"
+    },
+    {
+      "id": "T-209",
+      "status": "resolved",
+      "reused": "e606613e",
+      "baseline": 536,
+      "meko": 229,
+      "phase": "B repeat"
+    },
+    {
+      "id": "T-210",
+      "status": "resolved",
+      "reused": "e606613e",
+      "baseline": 536,
+      "meko": 229,
+      "phase": "B repeat"
+    }
+  ],
+  "phase_a_metrics": {
+    "tickets": 5,
+    "resolved": 5,
+    "resolved_rate_pct": 100.0,
+    "reused_memory": 1,
+    "reuse_rate_pct": 20.0,
+    "tokens_baseline": 1771,
+    "tokens_meko": 593,
+    "tokens_saved": 1178,
+    "token_reduction_pct": 66.5
+  },
+  "total_metrics": {
+    "tickets": 15,
+    "resolved": 15,
+    "resolved_rate_pct": 100.0,
+    "reused_memory": 11,
+    "reuse_rate_pct": 73.3,
+    "tokens_baseline": 7131,
+    "tokens_meko": 2883,
+    "tokens_saved": 4248,
+    "token_reduction_pct": 59.6
+  },
+  "word_estimator_final_state_reduction_pct": 64.0,
+  "shared_memories": 4,
+  "notes": "Primary estimator ~4 chars/token (Phase 1 definition). Baseline = whole runbook + ALL shared memories stuffed per ticket (grows over time); Meko = top 2 memories + 2 KB slices only. Word-estimator figure is computed on the final datapack state only, as a cross-check. Per-ticket variance is large (T-104 sends only 43 tokens — one matching slice — vs T-102's 207); report totals, not single tickets."
+}
