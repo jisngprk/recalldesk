@@ -48,7 +48,8 @@ def test_retrieval_eval_numbers():
     # (a negation trap — see test below), not a ranking failure.
     assert r["memory_precision_at_2"] == 0.857, r
     assert r["false_reuse_rate"] == 0.2, r  # 1 of 5 no-relevant cases
-    assert r["kb_precision_at_2"] == 0.6, r  # secondary metric
+    assert r["kb_precision_at_2"] == 0.857, r  # 6/7 after exclusion guard
+    assert r["kb_recall_at_2"] == 1.0, r
     assert r["shared_memories"] == 4, r
 
 
@@ -328,6 +329,19 @@ def test_llm_openai_provider_against_local_stub_server():
         assert (usage_in, usage_out) == (120, 15), (usage_in, usage_out)
     finally:
         server.shutdown()
+
+
+def test_kb_exclusions_preserve_affirmative_failures_and_clause_boundaries():
+    desk = fresh()
+    desk.seed()
+    for query in ("Password reset email is not working",
+                  "Not a browser issue, password reset email missing",
+                  "Not an invoice issue but password reset email missing"):
+        assert "Password reset email missing" in {
+            r["title"] for r in desk.dp.knowledgebase_search(query)}
+    for query in ("This is not a password reset", "Not about an invoice charge",
+                  "Not trying to log in with SSO"):
+        assert not desk.dp.knowledgebase_search(query)
 
 
 if __name__ == "__main__":

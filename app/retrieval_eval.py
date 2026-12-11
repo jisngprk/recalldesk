@@ -141,14 +141,14 @@ def run(db_path: str | None = None):
             sum(1 for r in no_relevant if r["false_reuse"]) / len(no_relevant), 3)
         if no_relevant else 0.0,
         "kb_precision_at_2": round(kb_relevant / kb_retrieved, 3) if kb_retrieved else 1.0,
+        "kb_recall_at_2": round(kb_relevant / sum(bool(r["expected_kb"]) for r in rows), 3),
         "shared_memories": len(desk.dp.list_memories(shared_only=True)),
         "notes": ("Probes are retrieval-only (triage, no handle/promote) on a "
                   "fresh datapack seeded by benchmark phases A+B. Memory "
                   "precision@2 is micro (relevant retrieved / retrieved). "
-                  "KB precision@2 is secondary: the Loop 3 title-word guard "
-                  "blocks some false KB hits, but R-402/R-403/R-404 still "
-                  "surface a runbook whose title word they share — reported, "
-                  "not hidden. Local keyword retrieval only; Meko's hybrid "
+                  "KB precision@2 is secondary: explicit topic exclusions "
+                  "now veto title matches; P-303 still retrieves an extra "
+                  "2FA runbook. Local keyword retrieval only; Meko's hybrid "
                   "search will score differently in cloud mode."),
     }
 
@@ -164,6 +164,7 @@ def main():
     print(f"memory recall@2:    {result['memory_recall_at_2']}")
     print(f"false-reuse rate:   {result['false_reuse_rate']}")
     print(f"KB precision@2:     {result['kb_precision_at_2']} (secondary)")
+    print(f"KB recall@2:        {result['kb_recall_at_2']}")
     for r in result["rows"]:
         print(f"  {r['id']:<6} expected={str(r['expected_memory']):<6} "
               f"got={r['got_memories']} kb={r['got_kb']}")

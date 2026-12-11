@@ -332,6 +332,14 @@ class LocalDatapack:
 
     def knowledgebase_search(self, query: str, limit: int = 5):
         words = _content_words(query)
+        # Explicit topic exclusions must not count as positive title evidence.
+        # Deliberately narrow: “password reset is not working” is not excluded.
+        excluded = set()
+        for clause in re.findall(
+                r"\bnot\s+(?:an?\b|about\b|trying\s+to\b)[^.,;!?\n]*",
+                query, flags=re.IGNORECASE):
+            excluded.update(_content_words(re.split(r"\bbut\b", clause,
+                                                    flags=re.IGNORECASE)[0]))
         rows = self.db.execute(
             "SELECT * FROM knowledge WHERE datapack_id=?", (self.datapack_id,)).fetchall()
         scored = []
@@ -347,7 +355,8 @@ class LocalDatapack:
             # can out-score the runbook it actually needs. All seeded
             # and paraphrase tickets share >=1 title word with their
             # runbook, so this blocks false KB hits without losing them.
-            if score >= 2 and words & _content_words(r["title"]):
+            title_words = _content_words(r["title"])
+            if score >= 2 and words & title_words and not excluded & title_words:
                 scored.append((score, dict(r)))
         scored.sort(key=lambda x: -x[0])
         return [dict(r) for _, r in scored[:limit]]

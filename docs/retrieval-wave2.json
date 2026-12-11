@@ -1,0 +1,149 @@
+{
+  "cases": 11,
+  "rows": [
+    {
+      "id": "P-102",
+      "expected_memory": "T-101",
+      "got_memories": [
+        "T-101"
+      ],
+      "memory_hit": true,
+      "expected_kb": "2FA login loop",
+      "got_kb": [
+        "2FA login loop"
+      ],
+      "kb_hit": true,
+      "false_reuse": false
+    },
+    {
+      "id": "P-201",
+      "expected_memory": "T-101",
+      "got_memories": [
+        "T-101"
+      ],
+      "memory_hit": true,
+      "expected_kb": "2FA login loop",
+      "got_kb": [
+        "2FA login loop"
+      ],
+      "kb_hit": true,
+      "false_reuse": false
+    },
+    {
+      "id": "P-301",
+      "expected_memory": "T-101",
+      "got_memories": [
+        "T-101"
+      ],
+      "memory_hit": true,
+      "expected_kb": "2FA login loop",
+      "got_kb": [
+        "2FA login loop"
+      ],
+      "kb_hit": true,
+      "false_reuse": false
+    },
+    {
+      "id": "P-302",
+      "expected_memory": "T-103",
+      "got_memories": [
+        "T-103"
+      ],
+      "memory_hit": true,
+      "expected_kb": "Password reset email missing",
+      "got_kb": [
+        "Password reset email missing"
+      ],
+      "kb_hit": true,
+      "false_reuse": false
+    },
+    {
+      "id": "P-303",
+      "expected_memory": "T-105",
+      "got_memories": [
+        "T-105"
+      ],
+      "memory_hit": true,
+      "expected_kb": "SSO / SAML failure",
+      "got_kb": [
+        "2FA login loop",
+        "SSO / SAML failure"
+      ],
+      "kb_hit": true,
+      "false_reuse": false
+    },
+    {
+      "id": "P-304",
+      "expected_memory": "T-104",
+      "got_memories": [
+        "T-104"
+      ],
+      "memory_hit": true,
+      "expected_kb": "Invoice charge looks wrong",
+      "got_kb": [
+        "Invoice charge looks wrong"
+      ],
+      "kb_hit": true,
+      "false_reuse": false
+    },
+    {
+      "id": "P-305",
+      "expected_memory": null,
+      "got_memories": [],
+      "memory_hit": null,
+      "expected_kb": null,
+      "got_kb": [],
+      "kb_hit": null,
+      "false_reuse": false
+    },
+    {
+      "id": "R-401",
+      "expected_memory": null,
+      "got_memories": [],
+      "memory_hit": null,
+      "expected_kb": null,
+      "got_kb": [],
+      "kb_hit": null,
+      "false_reuse": false
+    },
+    {
+      "id": "R-402",
+      "expected_memory": null,
+      "got_memories": [],
+      "memory_hit": null,
+      "expected_kb": null,
+      "got_kb": [],
+      "kb_hit": null,
+      "false_reuse": false
+    },
+    {
+      "id": "R-403",
+      "expected_memory": null,
+      "got_memories": [],
+      "memory_hit": null,
+      "expected_kb": null,
+      "got_kb": [],
+      "kb_hit": null,
+      "false_reuse": false
+    },
+    {
+      "id": "R-404",
+      "expected_memory": null,
+      "got_memories": [
+        "T-103"
+      ],
+      "memory_hit": null,
+      "expected_kb": null,
+      "got_kb": [],
+      "kb_hit": null,
+      "false_reuse": true
+    }
+  ],
+  "memory_precision_at_2": 0.857,
+  "memory_recall_at_2": 1.0,
+  "false_reuse_rate": 0.2,
+  "kb_precision_at_2": 0.857,
+  "kb_recall_at_2": 1.0,
+  "shared_memories": 4,
+  "notes": "Probes are retrieval-only (triage, no handle/promote) on a fresh datapack seeded by benchmark phases A+B. Memory precision@2 is micro (relevant retrieved / retrieved). KB precision@2 is secondary: explicit topic exclusions now veto title matches; P-303 still retrieves an extra 2FA runbook. Local keyword retrieval only; Meko's hybrid search will score differently in cloud mode."
+}

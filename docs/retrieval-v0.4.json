@@ -112,9 +112,7 @@
       "got_memories": [],
       "memory_hit": null,
       "expected_kb": null,
-      "got_kb": [
-        "SSO / SAML failure"
-      ],
+      "got_kb": [],
       "kb_hit": null,
       "false_reuse": false
     },
@@ -124,9 +122,7 @@
       "got_memories": [],
       "memory_hit": null,
       "expected_kb": null,
-      "got_kb": [
-        "Invoice charge looks wrong"
-      ],
+      "got_kb": [],
       "kb_hit": null,
       "false_reuse": false
     },
@@ -138,9 +134,7 @@
       ],
       "memory_hit": null,
       "expected_kb": null,
-      "got_kb": [
-        "Password reset email missing"
-      ],
+      "got_kb": [],
       "kb_hit": null,
       "false_reuse": true
     }
@@ -148,7 +142,8 @@
   "memory_precision_at_2": 0.857,
   "memory_recall_at_2": 1.0,
   "false_reuse_rate": 0.2,
-  "kb_precision_at_2": 0.6,
+  "kb_precision_at_2": 0.857,
+  "kb_recall_at_2": 1.0,
   "shared_memories": 4,
-  "notes": "Probes are retrieval-only (triage, no handle/promote) on a fresh datapack seeded by benchmark phases A+B. Memory precision@2 is micro (relevant retrieved / retrieved). KB precision@2 is secondary: the Loop 3 title-word guard blocks some false KB hits, but R-402/R-403/R-404 still surface a runbook whose title word they share — reported, not hidden. Local keyword retrieval only; Meko's hybrid search will score differently in cloud mode."
+  "notes": "Probes are retrieval-only (triage, no handle/promote) on a fresh datapack seeded by benchmark phases A+B. Memory precision@2 is micro (relevant retrieved / retrieved). KB precision@2 is secondary: explicit topic exclusions now veto title matches; P-303 still retrieves an extra 2FA runbook. Local keyword retrieval only; Meko's hybrid search will score differently in cloud mode."
 }

@@ -115,7 +115,7 @@ Free. The benchmark uses ~30 context searches. A hit raises
   This fixed a real defect: T-105's SSO ticket resolved from the 2FA
   runbook on a 2–2 tie and its wrong fix was promoted as shared memory.
   Side effect: spurious second slices are no longer sent, so benchmark
-  savings rose (A+B 54.6–59.0% → 67.9–71.5%) with the baseline unchanged.
+  savings rose (A+B 54.6–59.0% → 67.9–71.5%) across char/word/cl100k_base BPE estimators, 15 tickets, with the baseline unchanged.
 - Optional LLM reply layer (`app/llm.py`, off by default;
   `docs/LLM_DECISION.md`): stub + OpenAI-compatible providers,
   grounding check, LLM-drafted promotions at confidence 0.7, LLM tokens

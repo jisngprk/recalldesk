@@ -72,11 +72,11 @@ unverified piece is the real endpoint + key.
   > Efficiency. A verified fix is promoted to collective memory once,
   > then reused with its source ticket cited; decision traces show why
   > each answer was given. Measured on a fresh datapack: 5/5 tickets
-  > resolved, tokens 1,771 → 431 (-75.7%); 15 tickets incl. 10 repeats:
-  > 11 reused, -71.5% (range 67.9–71.5% across char/word/real-BPE
-  > estimators). Retrieval precision on a labelled set: precision@2
+  > resolved, tokens 1,771 → 431 (74.2–75.7% reduction, char/word/cl100k_base BPE estimators); 15 tickets incl. 10 repeats:
+  > 11 reused, reduction range 67.9–71.5% across char/word/real-BPE
+  > estimators. Retrieval precision on 11 labelled cases: precision@2
   > 0.857, recall@2 1.0, false-reuse rate 0.2. Local-mode estimates; cloud
-  > re-measurement in docs/benchmark-v0.4.json.
+  > re-measurement pending Park’s key; local results in docs/benchmark-v0.4.json.
 - Submit at least a day early if possible — HackerEarth + video upload
   are the two things that can still go wrong late.
 

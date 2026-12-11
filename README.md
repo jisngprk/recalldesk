@@ -1,6 +1,6 @@
 # RecallDesk — ContextCon (Yugabyte / Meko)
 
-Multi-agent support desk where one agent's fix becomes every agent's memory.
+Multi-agent support desk that stores verified resolutions and retrieves them by keyword overlap.
 
 - **Track (primary):** 02 Agentic Support — "Never Solve It Twice"
 - **Track (secondary, measured):** 08 Token Efficiency — "Do More With Fewer Tokens"
@@ -17,12 +17,12 @@ Multi-agent support desk where one agent's fix becomes every agent's memory.
 
 ## Measured results — ESTIMATES, not billed LLM tokens (fresh datapack, local mode — see "What the numbers mean")
 
-| Run | Tickets | Resolved | Reused | Tokens baseline → Meko (char) | Saving (char) | BPE (cl100k_base) | Range across estimators |
+| Run | Tickets | Resolved | Reused | Tokens baseline → Meko (char) | Word-estimator tokens | BPE (cl100k_base) | Range (char/word/cl100k_base BPE) |
 |---|---|---|---|---|---|---|---|
-| Demo pair T-101+T-102 | 2 | 2 | 1 | 577 → 228 | **60.5%** | 553 → 249 (55.0%) | 55.0–60.5% |
-| Seeded T-101..T-105 | 5 | 5 | 1 | 1,771 → 431 | **75.7%** | 1,714 → 440 (74.3%) | 74.2–75.7% |
-| Seeded + 10 repeat logins | 15 | 15 | 11 (73.3%) | 7,341 → 2,031 | **71.5%** | 6,844 → 2,200 (67.9%) | 67.9–71.5% |
-| Diversity T-301..T-305 (Loop 2) | 5 | 4 (+1 escalated by design) | 4 | 2,725 → 572 | **79.0%** | 2,608 → 564 (78.4%) | 78.4–79.0% |
+| Demo pair T-101+T-102 | 2 | 2 | 1 | 577 → 228 | See benchmark JSON | 553 → 249 | 55.0–60.5% |
+| Seeded T-101..T-105 | 5 | 5 | 1 | 1,771 → 431 | See benchmark JSON | 1,714 → 440 | 74.2–75.7% |
+| Seeded + 10 repeat logins | 15 | 15 | 11 (73.3%) | 7,341 → 2,031 | See benchmark JSON | 6,844 → 2,200 | 67.9–71.5% |
+| Diversity T-301..T-305 (Loop 2) | 5 | 4 (+1 escalated by design) | 4 | 2,725 → 572 | See benchmark JSON | 2,608 → 564 | 78.4–79.0% |
 
 Retrieval precision (Loop 3, labelled set of 11 cases on a fresh
 datapack — seeded + repeats + paraphrases + 4 adversarial near-misses,
@@ -31,8 +31,9 @@ datapack — seeded + repeats + paraphrases + 4 adversarial near-misses,
 1.0**, **false-reuse rate 0.2** (1 of 5 no-relevant cases: R-404, a
 negation trap — its body says "not a password reset", so the words
 are present and keyword retrieval cannot see the negation; documented
-residual, not hidden). KB precision@2 is 0.6 (secondary — runbooks
-still surface on near-misses that share a title word). Before Loop 3
+residual, not hidden). Wave 2 KB precision@2 is 0.857 (6/7), recall@2 1.0 (6/6), on the same 11 cases
+(`docs/retrieval-wave2.json`), up from 0.6 precision. The title guard now
+rejects explicitly excluded topics; P-303 still returns an extra 2FA runbook. Before Loop 3
 the same probe false-reused 4/4 adversarial cases; the fix is TF
 (term-frequency) scoring + a subject-overlap guard for memories and a
 title-word guard for runbooks (`app/meko_client.py`), which also fixed
@@ -58,8 +59,7 @@ count; the range across all three is the honest claim. Baseline = whole runbook 
 stuffed into the prompt per ticket (what a no-memory agent pays; it grows as
 memory grows). Meko = top 2 memories + 2 KB slices only. Numbers are
 state-dependent: re-running the demo on a dirty DB changes them (second run
-on the same DB measured 670 → 320, 52.2%, vs 60.5% fresh — the story still
-holds, the headline does not), which is why the benchmark always uses a
+on the same DB produced different char-estimator token counts), which is why the benchmark always uses a
 fresh datapack and the demo warns on a dirty DB (`--fresh` for canonical
 numbers). v0.3 also fixed local retrieval: it used substring matching, so
 stopwords ("the"/"and"/"for") scored against any memory and an out-of-scope

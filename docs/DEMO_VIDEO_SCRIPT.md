@@ -36,10 +36,10 @@ the resolution starting "Reused shared memory from T-101". Metrics
 update live.
 
 ## 1:40–2:20 — Prove it with numbers (UI: metrics + bars)
-> "Measured, not claimed. On a fresh datapack, five seeded tickets:
-> five resolved, tokens 1,771 down to 431 — a 75.7% reduction. Add ten
+> "Local-mode estimates on a fresh datapack, five seeded tickets:
+> five resolved, tokens 1,771 down to 431 — a 74.2–75.7% reduction (char/word/cl100k_base BPE estimators). Add ten
 > repeat login tickets and eleven of fifteen reuse shared memory, for
-> 71.5% overall. The baseline is honest: it's what a no-memory agent
+> 67.9–71.5% overall (char/word/cl100k_base BPE estimators). The baseline is honest: it's what a no-memory agent
 > pays, stuffing the whole runbook plus every shared memory into the
 > prompt — and it grows as memory grows, while Meko stays flat. Counted
 > three ways — characters, words, and a real BPE tokenizer — the saving
@@ -57,7 +57,7 @@ numbers replace them once the datapack is live — see README.
 > memory_add, memory_promote, conversations, knowledge, artifacts —
 > the resolution report you just saw is saved as a datapack artifact —
 > and decision traces, so any answer can show its work. One datapack,
-> three agents, zero repeated solutions. That's RecallDesk."
+> three agents, retrieved resolutions with source-ticket citations. That's RecallDesk."
 
 On screen: scroll through Shared memory → Traces → Artifacts panels.
 End card: repo URL + "ContextCon — Track 02 Agentic Support,
@@ -65,7 +65,7 @@ Track 08 Token Efficiency".
 
 ## Recording checklist
 - [ ] Fresh DB first: `POST /api/reset` (or delete `data/recalldesk.db*`)
-      so the numbers match the script (60.5% for the T-101+T-102 pair).
+      so the numbers match the script (55.0–60.5% across char/word/cl100k_base BPE estimators for the two-ticket T-101+T-102 pair).
 - [ ] Run `python3 -m app.demo` once off-camera to confirm the flow.
 - [ ] 1080p screen capture, UI font legible; zoom to the metrics cards
       for the 1:40 segment.

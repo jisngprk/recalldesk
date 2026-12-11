@@ -1,0 +1,27 @@
+1
+00:00:00,000 --> 00:00:12,000
+RecallDesk: three agents share one Meko datapack.
+
+2
+00:00:12,000 --> 00:00:40,000
+Support teams solve the same problem over and over. Every agent starts from zero.
+
+3
+00:00:40,000 --> 00:01:15,000
+Ticket one is the slow path: Triage searches Meko, finds no shared memory, pulls the 2FA runbook. The Resolver fixes the clock-skew loop. The Auditor checks the fix, then promotes it to collective memory with confidence 0.9 and the source ticket attached.
+
+4
+00:01:15,000 --> 00:01:45,000
+Same symptom, different user. This time Triage finds yesterday's fix in shared memory, and the Resolver reuses it, citing the ticket it came from.
+
+5
+00:01:45,000 --> 00:02:15,000
+Local-mode estimates on a fresh datapack, five seeded tickets: five resolved, tokens 1,771 down to 431 — a 74.2 to 75.7 percent reduction.
+
+6
+00:02:15,000 --> 00:02:33,000
+Add ten repeat login tickets and eleven of fifteen reuse shared memory, for 67.9 to 71.5 percent overall. These are estimates, not billed LLM usage; real Meko Cloud numbers replace them once the datapack is live.
+
+7
+00:02:33,000 --> 00:02:45,000
+One datapack, three agents, every answer shows its work. That's RecallDesk.
